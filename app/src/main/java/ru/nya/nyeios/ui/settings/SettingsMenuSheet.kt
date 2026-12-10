@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -95,7 +98,8 @@ fun SettingsMenuSheet(
     onOpenRoute: (SettingsRoute) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var panel by rememberSaveable { mutableStateOf<String?>(null) }
+    // Не saveable: повторное открытие шторки должно начинать без открытой панели.
+    var panel by remember { mutableStateOf<String?>(null) }
     BackHandler {
         if (panel != null) panel = null else onDismiss()
     }
@@ -152,7 +156,11 @@ fun SettingsMenuSheet(
                 val menuHeight = 52.dp + itemHeight * 6
                 val menuTop = (maxHeight - menuHeight).coerceAtLeast(0.dp)
                 val topPad = (menuTop + 40.dp + itemHeight * index - 20.dp).coerceAtLeast(8.dp)
-                Box(modifier = Modifier.padding(start = 8.dp, top = topPad)) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 8.dp, top = topPad)
+                        .heightIn(max = (maxHeight - topPad - 8.dp).coerceAtLeast(120.dp))
+                ) {
                     SettingsOptionPanel(kind = kind, onClose = { panel = null })
                 }
             }
@@ -413,6 +421,7 @@ private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth(0.46f)
+            .verticalScroll(rememberScrollState())
             .clip(shape)
             .background(if (modern) Color(0xFF0C1320) else NierPanel)
             .border(
@@ -524,7 +533,9 @@ private fun OptionRadioRow(
         Text(
             text = label,
             color = if (modern) Color(0xFFDBE4F0) else NierDark,
-            fontSize = 14.5.sp,
+            fontSize = 13.5.sp,
+            lineHeight = 16.sp,
+            maxLines = 1,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.padding(start = 12.dp)
         )
