@@ -281,10 +281,6 @@ private fun NycGeneralContent(
 ) {
     val scrollState = rememberScrollState()
 
-    // Экспорт/импорт истории баллов (SAF): общий helper, локальный статус для inline-строки.
-    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
-    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -778,6 +774,39 @@ private fun NycGeneralContent(
             }
         }
 
+        NycScoreHistorySettingsSection()
+
+        // Поиск преподавателя: пара/аудитория/маршрут по публичному расписанию всех групп.
+        NycSecHdr(stringResource(R.string.teacher_search_title))
+
+        NycSetCard {
+            Text(
+                text = stringResource(R.string.teacher_search_open_desc),
+                fontFamily = NycSansFamily,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                color = nycMuted,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+            NycMiniButton(
+                text = stringResource(R.string.teacher_search_open),
+                icon = Icons.Default.Search,
+                enabled = true,
+                onClick = onOpenTeacherSearch
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun NycScoreHistorySettingsSection() {
+    // Экспорт/импорт истории баллов (SAF): общий helper, локальный статус для inline-строки.
+    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
+    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         // История баллов: экспорт/импорт JSON через SAF.
         NycSecHdr(stringResource(R.string.settings_history_title))
 
@@ -824,28 +853,6 @@ private fun NycGeneralContent(
                 }
             }
         }
-
-        // Поиск преподавателя: пара/аудитория/маршрут по публичному расписанию всех групп.
-        NycSecHdr(stringResource(R.string.teacher_search_title))
-
-        NycSetCard {
-            Text(
-                text = stringResource(R.string.teacher_search_open_desc),
-                fontFamily = NycSansFamily,
-                fontSize = 10.5.sp,
-                lineHeight = 14.sp,
-                color = nycMuted,
-                modifier = Modifier.padding(bottom = 10.dp)
-            )
-            NycMiniButton(
-                text = stringResource(R.string.teacher_search_open),
-                icon = Icons.Default.Search,
-                enabled = true,
-                onClick = onOpenTeacherSearch
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 

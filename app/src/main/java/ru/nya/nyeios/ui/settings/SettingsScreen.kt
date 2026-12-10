@@ -237,11 +237,6 @@ private fun GeneralSettingsContent(
 ) {
     val scrollState = rememberScrollState()
 
-    // Экспорт/импорт истории баллов (SAF). Статус живёт здесь, чтобы пережить пересоздание
-    // внутренних блоков карточки, и сбрасывается только новым результатом.
-    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
-    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -632,6 +627,45 @@ private fun GeneralSettingsContent(
             }
         }
 
+        ScoreHistorySettingsSection()
+
+        // ── 05. ПОИСК ПРЕПОДАВАТЕЛЯ ─────────────────────────────────────
+        SectionHeader(title = stringResource(R.string.teacher_search_title))
+
+        NierCard {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.teacher_search_open_desc),
+                    color = NierDim,
+                    fontSize = 11.sp,
+                    fontFamily = ShareTechMonoFamily
+                )
+                NieROutlineButton(
+                    text = stringResource(R.string.teacher_search_open),
+                    color = NierBlue,
+                    onClick = onOpenTeacherSearch
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+internal fun ScoreHistorySettingsSection() {
+    // Экспорт/импорт истории баллов (SAF). Статус живёт здесь, чтобы пережить пересоздание
+    // внутренних блоков карточки, и сбрасывается только новым результатом.
+    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
+    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         // ── 04. ИСТОРИЯ БАЛЛОВ: ЭКСПОРТ / ИМПОРТ ─────────────────────────
         SectionHeader(title = stringResource(R.string.settings_history_title))
 
@@ -676,30 +710,6 @@ private fun GeneralSettingsContent(
                 }
             }
         }
-
-        // ── 05. ПОИСК ПРЕПОДАВАТЕЛЯ ─────────────────────────────────────
-        SectionHeader(title = stringResource(R.string.teacher_search_title))
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.teacher_search_open_desc),
-                    color = NierDim,
-                    fontSize = 11.sp,
-                    fontFamily = ShareTechMonoFamily
-                )
-                NieROutlineButton(
-                    text = stringResource(R.string.teacher_search_open),
-                    color = NierBlue,
-                    onClick = onOpenTeacherSearch
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
