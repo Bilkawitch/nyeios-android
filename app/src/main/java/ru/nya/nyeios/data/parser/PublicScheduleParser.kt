@@ -8,8 +8,8 @@ import java.util.Locale
 /**
  * Парсер публичного расписания вуза `gukolomna.ru/studentu/schedule`.
  *
- * Из HTML вытаскиваются только данные, нужные для тихой сверки потока:
- * список групп (id + факультет/форма обучения) и пары выбранной группы.
+ * Из HTML вытаскиваются список групп (id + факультет/форма обучения) и пары
+ * выбранной группы: предмет, тип, подгруппа, преподаватель, аудитория.
  */
 object PublicScheduleParser {
 
@@ -72,15 +72,59 @@ object PublicScheduleParser {
                 .firstOrNull { it.isNotEmpty() && !it.startsWith("(") }
                 .orEmpty()
             val room = cell.selectFirst("b")?.text()?.trim().orEmpty()
+            // Подгруппа бывает и <span>, и <div> — ищем по классу среди всех тегов.
+            val accents = cell.select(".schedule-component-accent")
+                .map { it.text().trim() }
+            val subgroupAccent = accents.firstOrNull { it.startsWith("(") }.orEmpty()
+            val subgroup = subgroupAccent.removePrefix("(").removeSuffix(")").trim()
+            val (teacher, type) = extractTeacherAndType(cell.text(), subgroupAccent, subject, room)
 
             if (subject.isEmpty() && room.isEmpty()) continue
             lessons += PublicLesson(
                 dayIndex = currentDay,
                 time = time,
                 subject = subject,
-                room = room
+                room = room,
+                teacher = teacher.ifEmpty { null },
+                type = type.ifEmpty { null },
+                subgroup = subgroup.ifEmpty { null }
             )
         }
         return lessons
+    }
+
+    // \b в Java-regex не работает с кириллицей — используем lookaround по буквам.
+    private val TYPE_TOKEN = Regex(
+        """(?<![A-Za-zА-Яа-яЁё])(Лекц|Лекция|Прак|Практика|Лаб|Лабораторная|Сем|Семинар|Экз|Зач[её]т|Контр)(?![A-Za-zА-Яа-яЁё])\.?""",
+        RegexOption.IGNORE_CASE
+    )
+    private val ROOM_WORD = Regex(
+        """(?<![A-Za-zА-Яа-яЁё])ауд\.?(?![A-Za-zА-Яа-яЁё])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Ячейка в живом HTML: `(подгруппа N) Предмет, Лекц<br>ФИО преподавателя<br>ауд. <b>425</b>`.
+     * После снятия подгруппы и предмета ищем токен типа; всё после него до слова
+     * «ауд.» — преподаватель (сырой строкой, несколько ФИО не режем — это делает каноникализатор).
+     */
+    private fun extractTeacherAndType(
+        cellText: String,
+        subgroupAccent: String,
+        subject: String,
+        room: String
+    ): Pair<String, String> {
+        var rest = cellText.replace(Regex("""\s+"""), " ").trim()
+        if (subgroupAccent.isNotEmpty()) rest = rest.replaceFirst(subgroupAccent, " ")
+        if (subject.isNotEmpty()) rest = rest.replaceFirst(subject, " ")
+        val typeMatch = TYPE_TOKEN.find(rest) ?: return "" to ""
+        val type = typeMatch.value.trim().trimEnd('.')
+        var teacher = rest.substring(typeMatch.range.last + 1)
+        ROOM_WORD.find(teacher)?.let { teacher = teacher.substring(0, it.range.first) }
+        teacher = teacher.trim().trim(',', '.', ' ', '-')
+        if (room.isNotEmpty() && teacher.endsWith(room)) {
+            teacher = teacher.removeSuffix(room).trim().trim(',', '.', ' ', '-')
+        }
+        return teacher to type
     }
 }

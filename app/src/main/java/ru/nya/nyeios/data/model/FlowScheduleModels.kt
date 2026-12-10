@@ -4,14 +4,26 @@ import java.util.Locale
 
 /**
  * Пара из публичного расписания вуза (gukolomna.ru/studentu/schedule).
- * Нужна только для сверки: если такая же пара есть у соседней группы, значит она потоковая.
+ * Для сверки потока: если такая же пара есть у соседней группы, значит она потоковая.
+ * Для поиска преподавателя: [teacher]/[type]/[subgroup] — из той же ячейки.
+ *
+ * Новые поля nullable намеренно: Gson создаёт объекты в обход Kotlin-дефолтов,
+ * и в старом кэше (JSON без этих полей) они придут как null. Читать — только
+ * через *OrEmpty-геттеры ниже.
  */
 data class PublicLesson(
     val dayIndex: Int = 0,
     val time: String = "",
     val subject: String = "",
-    val room: String = ""
-)
+    val room: String = "",
+    val teacher: String? = null,
+    val type: String? = null,
+    val subgroup: String? = null
+) {
+    val teacherOrEmpty: String get() = teacher.orEmpty()
+    val typeOrEmpty: String get() = type.orEmpty()
+    val subgroupOrEmpty: String get() = subgroup.orEmpty()
+}
 
 /** Учебная группа из публичного расписания: id, факультет и форма обучения для фильтрации потока. */
 data class PublicGroupInfo(
