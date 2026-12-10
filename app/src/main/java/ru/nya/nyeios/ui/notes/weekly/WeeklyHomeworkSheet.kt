@@ -48,8 +48,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +65,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -72,7 +78,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.nya.nyeios.R
 import ru.nya.nyeios.data.model.DaySchedule
@@ -109,14 +117,122 @@ import ru.nya.nyeios.ui.theme.ShareTechMonoFamily
 import ru.nya.nyeios.ui.theme.isNycModern
 import ru.nya.nyeios.ui.theme.selectionAccent
 
+/** Доля пройденного пути, начиная с которой шторка по отпусканию дотягивается воткрытую. */
+private const val HOMEWORK_OPEN_THRESHOLD = 0.35f
+
+/**
+ * Хозяин области контента с перетаскиваемой шторкой ДЗ: пока закрыто — контент и ручка
+ * снизу; во время свайпа вверх шторка едет за пальцем поверх контента (translationY по
+ * прогрессу), по отпусканию плавно дотягивается до открытого состояния или откатывается.
+ * Полностью открытая шторка рендерится обычным путём ([isOpen]) без смещения.
+ */
+@Composable
+fun WeeklyHomeworkHost(
+    currentSchedule: WeekSchedule?,
+    isOpen: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var containerHeightPx by remember { mutableIntStateOf(1) }
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var snapJob by remember { mutableStateOf<Job?>(null) }
+
+    // Прогресс читается только в draw-фазе (graphicsLayer): чтение его в композиции
+    // пересобирало бы контент и шторку на каждый кадр драга. В композиции — лишь
+    // редкий флаг «шторка на экране», который взводится один раз на жест.
+    var sheetShown by remember { mutableStateOf(false) }
+
+    // Недели для шторки грузятся заранее в IO: первый вход шторки посреди драга
+    // не должен синхронно парсить кэш-файлы на главном потоке.
+    val hostContext = LocalContext.current
+    val hostRepository = remember(hostContext) { LessonNotesRepository.getInstance(hostContext) }
+    var preloadedWeeks by remember(currentSchedule) { mutableStateOf<List<WeekSchedule>?>(null) }
+    LaunchedEffect(currentSchedule) {
+        preloadedWeeks = withContext(Dispatchers.IO) {
+            hostRepository.loadAllCachedWeeks(currentSchedule)
+        }
+    }
+
+    // Один экземпляр шторки на весь цикл «драг → settle → открыта»: раньше открытая
+    // ветка монтировала шторку заново, и список на один кадр прыгал в начало —
+    // визуально это был резкий snap в самом верху. Теперь isOpen лишь удерживает
+    // прогресс в 1f, а закрытие по крестику едет тем же путём вниз.
+    fun settle(open: Boolean) {
+        snapJob?.cancel()
+        settleJob?.cancel()
+        sheetShown = true
+        if (!open) onOpenChange(false)
+        settleJob = scope.launch {
+            val target = if (open) 1f else 0f
+            val durationMs = (220f * kotlin.math.abs(target - progress.value))
+                .toInt()
+                .coerceIn(60, 260)
+            progress.animateTo(target, tween(durationMs))
+            if (open) {
+                onOpenChange(true)
+            } else {
+                sheetShown = false
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { containerHeightPx = it.height.coerceAtLeast(1) }
+    ) {
+        content()
+        if (isOpen || sheetShown) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = (1f - progress.value) * containerHeightPx
+                    }
+            ) {
+                WeeklyHomeworkSheet(
+                    currentSchedule = currentSchedule,
+                    onDismiss = { settle(false) },
+                    applyWindowInsets = false,
+                    allWeeksPreloaded = preloadedWeeks
+                )
+            }
+        }
+        if (!isOpen) {
+            HomeworkPullUpHandle(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = 1f - progress.value },
+                dragDistancePx = containerHeightPx.toFloat(),
+                onDragProgress = { value ->
+                    // Коалесцинг вместо дебаунса: отменяем предыдущий snap, чтобы
+                    // очередь корутин не отставала от пальца на лишние кадры.
+                    settleJob?.cancel()
+                    snapJob?.cancel()
+                    if (value > 0f) sheetShown = true
+                    snapJob = scope.launch { progress.snapTo(value) }
+                },
+                onDragEnd = { value -> settle(value >= HOMEWORK_OPEN_THRESHOLD) }
+            )
+        }
+    }
+}
+
 /**
  * Нижняя плашка (Скриншот 2): тройная полупрозрачная стрелочка и надпись.
- * Срабатывает СТРОГО по жесту свайпа вверх (drag gesture).
+ * Жест вверх не бинарный: каждый сдвиг пальца отдаётся в [onDragProgress]
+ * как доля высоты контейнера (0 — закрыто), отпускание — финальной долей
+ * в [onDragEnd]; решение «дотянуть/откатить» принимает хозяин.
  */
 @Composable
 fun HomeworkPullUpHandle(
     modifier: Modifier = Modifier,
-    onSwipeUp: () -> Unit
+    dragDistancePx: Float = 0f,
+    onDragProgress: (Float) -> Unit = {},
+    onDragEnd: (Float) -> Unit = {}
 ) {
     val isModern = isNycModern
     val arrowColor = if (isModern) NycCyan.copy(alpha = 0.5f) else ru.nya.nyeios.ui.theme.selectionAccent().copy(alpha = 0.45f)
@@ -125,23 +241,37 @@ fun HomeworkPullUpHandle(
 
     var accumulatedDrag by remember { mutableFloatStateOf(0f) }
 
+    // Палец стартует не от нижнего края контейнера, а от ручки: без поправки на
+    // расстояние от точки касания до низа шторка останавливалась на ровно столько
+    // пикселей ниже ряда дней, сколько не хватало этому расстоянию до полной высоты.
+    var handleHeightPx by remember { mutableIntStateOf(0) }
+    var startFromBottomPx by remember { mutableFloatStateOf(0f) }
+
+    fun currentProgress(): Float =
+        if (dragDistancePx > 0f) {
+            ((-accumulatedDrag + startFromBottomPx) / dragDistancePx).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { handleHeightPx = it.height }
             .onboardingTarget(OnboardingTargetId.HOMEWORK_PULL_HANDLE)
-            .pointerInput(Unit) {
+            .pointerInput(dragDistancePx) {
                 detectVerticalDragGestures(
-                    onDragStart = { accumulatedDrag = 0f },
-                    onDragEnd = { accumulatedDrag = 0f },
-                    onDragCancel = { accumulatedDrag = 0f },
+                    onDragStart = { offset ->
+                        accumulatedDrag = 0f
+                        startFromBottomPx =
+                            (handleHeightPx - offset.y).coerceAtLeast(0f)
+                    },
+                    onDragEnd = { onDragEnd(currentProgress()) },
+                    onDragCancel = { onDragEnd(currentProgress()) },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         accumulatedDrag += dragAmount
-                        // Порог свайпа вверх: отрицательное смещение более 40dp
-                        if (accumulatedDrag < -100f) {
-                            accumulatedDrag = 0f
-                            onSwipeUp()
-                        }
+                        onDragProgress(currentProgress())
                     }
                 )
             }
@@ -213,14 +343,16 @@ fun WeeklyHomeworkSheet(
     currentSchedule: WeekSchedule?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    applyWindowInsets: Boolean = true
+    applyWindowInsets: Boolean = true,
+    /** Недели, предзагруженные хостом в IO; null — грузим сами (как раньше). */
+    allWeeksPreloaded: List<WeekSchedule>? = null
 ) {
     val context = LocalContext.current
     val repository = remember { LessonNotesRepository.getInstance(context) }
     val notesMap by repository.notesFlow.collectAsState()
 
-    val allWeeks = remember(currentSchedule) {
-        repository.loadAllCachedWeeks(currentSchedule)
+    val allWeeks = remember(currentSchedule, allWeeksPreloaded) {
+        allWeeksPreloaded ?: repository.loadAllCachedWeeks(currentSchedule)
     }
     val searchIndex = remember(notesMap) { LessonNoteSearch.build(notesMap.values) }
     val cachedNoteKeys = remember(allWeeks) {

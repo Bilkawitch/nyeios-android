@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.nya.nyeios.R
+import ru.nya.nyeios.data.model.CurriculumScoreRules
 
 enum class ListDensityMode(val titleResId: Int) {
     COMPACT(R.string.density_compact),
@@ -37,6 +38,7 @@ object UiPreferencesManager {
     private const val KEY_THICK_BORDERS = "pref_thick_borders"
     private const val KEY_SHOW_SECONDS = "pref_show_seconds"
     private const val KEY_LIST_DENSITY = "pref_list_density"
+    private const val KEY_TARGET_GRADE = "pref_target_grade"
 
     var largeScheduleFont: Boolean by mutableStateOf(false)
         private set
@@ -51,6 +53,13 @@ object UiPreferencesManager {
         private set
 
     var listDensity: ListDensityMode by mutableStateOf(ListDensityMode.STANDARD)
+        private set
+
+    /**
+     * Целевая оценка БРС («3» или «4», по умолчанию «4») — от неё зависит нужный
+     * балл M в отображении «N\M». См. `CurriculumScoreRules`.
+     */
+    var targetGrade: Int by mutableStateOf(CurriculumScoreRules.DEFAULT_TARGET_GRADE)
         private set
 
     val borderWidth: Dp
@@ -92,6 +101,9 @@ object UiPreferencesManager {
         } catch (_: Exception) {
             ListDensityMode.STANDARD
         }
+        targetGrade = CurriculumScoreRules.normalizeTargetGrade(
+            prefs.getInt(KEY_TARGET_GRADE, CurriculumScoreRules.DEFAULT_TARGET_GRADE)
+        )
     }
 
     fun setLargeScheduleFont(context: Context, value: Boolean) {
@@ -123,6 +135,15 @@ object UiPreferencesManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_SHOW_SECONDS, value)
+            .apply()
+    }
+
+    fun setTargetGrade(context: Context, value: Int) {
+        val normalized = CurriculumScoreRules.normalizeTargetGrade(value)
+        targetGrade = normalized
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_TARGET_GRADE, normalized)
             .apply()
     }
 

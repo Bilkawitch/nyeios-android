@@ -851,6 +851,63 @@ internal fun ThemeSettingsContent() {
             }
         }
 
+        // ── 05. ЦЕЛЕВАЯ ОЦЕНКА ──────────────────────────────────────────
+        SectionHeader(title = stringResource(R.string.settings_target_grade_section_title))
+
+        NierCard {
+            Column(modifier = Modifier.padding(8.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_target_grade_title),
+                    color = NierDark,
+                    fontFamily = RajdhaniFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        ru.nya.nyeios.data.model.CurriculumScoreRules.TARGET_GRADE_GOOD,
+                        ru.nya.nyeios.data.model.CurriculumScoreRules.TARGET_GRADE_GREAT
+                    ).forEach { grade ->
+                        val isSelected = grade == UiPreferencesManager.targetGrade
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .background(if (isSelected) NierBlue else NierPanelAlt)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) NierBlue else NierBorderLight,
+                                    shape = appRectShape()
+                                )
+                                .clickable { UiPreferencesManager.setTargetGrade(context, grade) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = grade.toString(),
+                                color = if (isSelected) Color.White else NierDark,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = RajdhaniFamily,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_target_grade_desc),
+                    color = NierDim,
+                    fontFamily = RajdhaniFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
     }
 }

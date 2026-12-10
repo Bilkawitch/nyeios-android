@@ -158,6 +158,80 @@ class ScoreHistoryValuesTest {
 
     // --- isAbsent ------------------------------------------------------------
 
+    // --- weeklyGain ------------------------------------------------------------
+
+    private fun point(atMs: Long, currentScore: String) = ru.nya.nyeios.data.history.ScoreHistoryPoint(
+        recordedAtMs = atMs,
+        group = "",
+        termNum = 1,
+        subject = "Предмет",
+        controlType = "Экзамен",
+        scores = mapOf(ScoreField.CURRENT_SCORE.rawName to currentScore)
+    )
+
+    @Test
+    fun weeklyGainAveragesOverElapsedWeeks() {
+        val day = 86_400_000L
+        // 40 -> 60 за 14 дней = +10/неделю
+        val gain = ScoreHistoryValues.weeklyGain(
+            listOf(point(0L, "40"), point(7 * day, "50"), point(14 * day, "60"))
+        )!!
+        assertEquals(10.0, gain, 0.0001)
+    }
+
+    @Test
+    fun weeklyGainCanBeNegative() {
+        val day = 86_400_000L
+        val gain = ScoreHistoryValues.weeklyGain(
+            listOf(point(0L, "50"), point(7 * day, "43"))
+        )!!
+        assertEquals(-7.0, gain, 0.0001)
+    }
+
+    @Test
+    fun weeklyGainScalesPartialWeekSpan() {
+        val day = 86_400_000L
+        // +7 за полнедели = +14/неделю
+        val gain = ScoreHistoryValues.weeklyGain(
+            listOf(point(0L, "40"), point(3 * day + day / 2, "47"))
+        )!!
+        assertEquals(14.0, gain, 0.0001)
+    }
+
+    @Test
+    fun weeklyGainNullForSinglePoint() {
+        assertNull(ScoreHistoryValues.weeklyGain(listOf(point(0L, "40"))))
+        assertNull(ScoreHistoryValues.weeklyGain(emptyList()))
+    }
+
+    @Test
+    fun weeklyGainNullWhenSpanUnderOneDay() {
+        val hour = 3_600_000L
+        assertNull(
+            ScoreHistoryValues.weeklyGain(
+                listOf(point(0L, "40"), point(5 * hour, "45"))
+            )
+        )
+    }
+
+    @Test
+    fun weeklyGainIgnoresPointsWithoutNumericScore() {
+        val day = 86_400_000L
+        val gain = ScoreHistoryValues.weeklyGain(
+            listOf(point(0L, "—"), point(7 * day, "40"), point(14 * day, "54"))
+        )!!
+        assertEquals(14.0, gain, 0.0001)
+    }
+
+    @Test
+    fun weeklyGainZeroWhenScoreUnchanged() {
+        val day = 86_400_000L
+        val gain = ScoreHistoryValues.weeklyGain(
+            listOf(point(0L, "40"), point(14 * day, "40"))
+        )!!
+        assertEquals(0.0, gain, 0.0001)
+    }
+
     @Test
     fun isAbsentTreatsBlankAndZeroOnly() {
         assertEquals(true, ScoreHistoryValues.isAbsent(""))

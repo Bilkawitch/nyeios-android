@@ -3,9 +3,13 @@ package ru.nya.nyeios.data.autoupdate
 import ru.nya.nyeios.data.AppLocale
 import ru.nya.nyeios.data.changes.CurriculumChanges
 import ru.nya.nyeios.data.changes.LessonChangeKind
+import ru.nya.nyeios.data.changes.LessonField
+import ru.nya.nyeios.data.changes.LessonFieldChange
 import ru.nya.nyeios.data.changes.LessonRef
 import ru.nya.nyeios.data.changes.ScheduleChanges
 import ru.nya.nyeios.data.changes.ScoreChange
+import ru.nya.nyeios.data.changes.ScoreField
+import ru.nya.nyeios.data.history.ScoreHistoryValues
 import java.util.Locale
 
 /**
@@ -50,6 +54,170 @@ object AutoUpdateNotificationText {
         val oldValue = change.oldValue.ifBlank { "—" }
         val newValue = change.newValue.ifBlank { "—" }
         return "$subject: $oldValue → $newValue"
+    }
+
+    /** Вид под-уведомления в сгруппированном уведомлении (выбирает иконку и тон). */
+    enum class ChangeChildKind { ADDED, REMOVED, MODIFIED, SCORE }
+
+    /**
+     * Одно под-уведомление: [title] — в свёрнутой строке группы, [text] — одна строка
+     * под ним, [bigText] — раскрытый вид (детали полевых изменений / дельта баллов).
+     */
+    data class ChangeChildSpec(
+        val kind: ChangeChildKind,
+        val title: String,
+        val text: String,
+        val bigText: String
+    )
+
+    /**
+     * Под-уведомления по одному на каждое изменение: сначала расписание (недели по
+     * возрастанию ключа; внутри недели добавленные, изменённые, удалённые), затем БРС
+     * (семестры по возрастанию). Потребитель сам режет список под лимит показа.
+     */
+    fun childSpecs(
+        schedule: ScheduleChanges,
+        curriculum: CurriculumChanges
+    ): List<ChangeChildSpec> {
+        val result = ArrayList<ChangeChildSpec>()
+        schedule.weeks.toSortedMap().values.forEach { week ->
+            week.added.forEach { result += lessonSpec(it, LessonChangeKind.ADDED) }
+            week.modified.forEach { result += lessonSpec(it, LessonChangeKind.MODIFIED) }
+            week.removed.forEach { result += lessonSpec(it, LessonChangeKind.REMOVED) }
+        }
+        curriculum.terms.toSortedMap().values.forEach { term ->
+            term.scoreChanges.forEach { result += scoreSpec(it) }
+        }
+        return result
+    }
+
+    /** Одна строка сводного (группового) уведомления со счётчиками по секциям. */
+    fun groupSummaryText(schedule: ScheduleChanges, curriculum: CurriculumChanges): String {
+        val total = schedule.totalChanges + curriculum.totalChanges
+        val parts = ArrayList<String>(3)
+        parts += AppLocale.pick("Изменений: $total", "Changes: $total")
+        if (schedule.totalChanges > 0) {
+            parts += AppLocale.pick(
+                "расписание: ${schedule.totalChanges}",
+                "schedule: ${schedule.totalChanges}"
+            )
+        }
+        if (curriculum.totalChanges > 0) {
+            parts += AppLocale.pick(
+                "БРС: ${curriculum.totalChanges}",
+                "grades: ${curriculum.totalChanges}"
+            )
+        }
+        return parts.joinToString(" · ")
+    }
+
+    private fun lessonSpec(change: LessonRef, kind: LessonChangeKind): ChangeChildSpec {
+        val day = change.dayName.uppercase(Locale.getDefault())
+        val header = "${change.dateString} $day · ${truncate(change.subject)}"
+        val title = when (kind) {
+            LessonChangeKind.ADDED -> AppLocale.pick("Добавлена пара", "Lesson added")
+            LessonChangeKind.REMOVED -> AppLocale.pick("Удалена пара", "Lesson removed")
+            LessonChangeKind.MODIFIED -> AppLocale.pick("Изменена пара", "Lesson changed")
+        }
+        val childKind = when (kind) {
+            LessonChangeKind.ADDED -> ChangeChildKind.ADDED
+            LessonChangeKind.REMOVED -> ChangeChildKind.REMOVED
+            LessonChangeKind.MODIFIED -> ChangeChildKind.MODIFIED
+        }
+
+        val fieldChanges = change.fieldChanges.orEmpty()
+        if (kind == LessonChangeKind.MODIFIED && fieldChanges.isEmpty()) {
+            // Легаси-JSON без деталей: прежняя однострочная формулировка.
+            val line = scheduleLine(change, kind)
+            return ChangeChildSpec(childKind, title, line, line)
+        }
+
+        val body = if (kind == LessonChangeKind.MODIFIED) {
+            val lines = fieldChanges.map { change ->
+                "${lessonFieldLabel(change.field)}: ${fieldValue(change.field, change.oldValue)} → ${fieldValue(change.field, change.newValue)}"
+            }
+            (listOf(header) + lines).joinToString("\n")
+        } else {
+            val parts = ArrayList<String>()
+            if (change.time.isNotBlank()) parts += change.time
+            if (change.room.isNotBlank()) {
+                parts += AppLocale.pick("Кабинет: ${change.room}", "Room: ${change.room}")
+            }
+            if (change.teacher.isNotBlank()) parts += change.teacher
+            val typeLabel = lessonTypeLabel(change.type)
+            if (typeLabel.isNotBlank()) parts += typeLabel
+            if (change.subgroup.isNotBlank()) {
+                parts += AppLocale.pick("подгруппа ${change.subgroup}", "subgroup ${change.subgroup}")
+            }
+            if (parts.isEmpty()) header else header + "\n" + parts.joinToString(" · ")
+        }
+        return ChangeChildSpec(childKind, title, header, body)
+    }
+
+    private fun lessonFieldLabel(field: LessonField): String = when (field) {
+        LessonField.SUBJECT -> AppLocale.pick("Предмет", "Subject")
+        LessonField.ROOM -> AppLocale.pick("Кабинет", "Room")
+        LessonField.TEACHER -> AppLocale.pick("Преподаватель", "Teacher")
+        LessonField.TYPE -> AppLocale.pick("Тип пары", "Lesson type")
+        LessonField.TIME -> AppLocale.pick("Время", "Time")
+    }
+
+    private fun fieldValue(field: LessonField, raw: String): String {
+        val value = raw.ifBlank { "—" }
+        return if (field == LessonField.TYPE) lessonTypeLabel(value) else value
+    }
+
+    /** Человекочитаемый тип пары по сырому имени enum; неизвестные значения — как есть. */
+    private fun lessonTypeLabel(rawType: String): String = when (rawType.trim().uppercase(Locale.ROOT)) {
+        "LECTURE" -> AppLocale.pick("лекция", "lecture")
+        "PRACTICE" -> AppLocale.pick("практика", "practice")
+        "LAB" -> AppLocale.pick("лабораторная", "lab")
+        "EXAM" -> AppLocale.pick("экзамен / зачёт", "exam / test")
+        "OTHER" -> AppLocale.pick("прочее", "other")
+        "—" -> "—"
+        else -> rawType.trim()
+    }
+
+    private fun scoreSpec(change: ScoreChange): ChangeChildSpec {
+        val oldText = change.oldValue.ifBlank { "—" }
+        val newText = change.newValue.ifBlank { "—" }
+        val delta = scoreDeltaSuffix(change.oldValue, change.newValue)
+        val firstLine = "${scoreFieldLabel(change.field)}: $oldText → $newText$delta"
+
+        val metaParts = ArrayList<String>(2)
+        if (change.controlType.isNotBlank()) metaParts += change.controlType
+        metaParts += AppLocale.pick("семестр ${change.termNum}", "term ${change.termNum}")
+        val bigText = firstLine + "\n" + metaParts.joinToString(" · ")
+
+        return ChangeChildSpec(
+            kind = ChangeChildKind.SCORE,
+            title = truncate(change.subject),
+            text = firstLine,
+            bigText = bigText
+        )
+    }
+
+    private fun scoreFieldLabel(field: ScoreField): String = when (field) {
+        ScoreField.CURRENT_SCORE -> AppLocale.pick("Текущий балл", "Current score")
+        ScoreField.CURRENT_RATING -> AppLocale.pick("Рейтинг текущей успеваемости", "Current rating")
+        ScoreField.TERM_RATING -> AppLocale.pick("Семестровый рейтинг", "Semester rating")
+        ScoreField.EXAM_SCORE -> AppLocale.pick("Баллы на экзамене / зачёте", "Exam / test points")
+        ScoreField.FINAL_RATING -> AppLocale.pick("Итоговый рейтинг", "Final rating")
+        ScoreField.GRADE -> AppLocale.pick("Итоговая оценка", "Final grade")
+    }
+
+    /** « (+3)» / « (-2,5)»; пусто, если значения не числятся или не изменились. */
+    private fun scoreDeltaSuffix(oldValue: String, newValue: String): String {
+        val oldNum = ScoreHistoryValues.parseNumber(oldValue) ?: return ""
+        val newNum = ScoreHistoryValues.parseNumber(newValue) ?: return ""
+        val delta = newNum - oldNum
+        if (delta == 0.0) return ""
+        val formatted = if (delta % 1.0 == 0.0) {
+            String.format(Locale.getDefault(), "%+.0f", delta)
+        } else {
+            String.format(Locale.getDefault(), "%+.1f", delta)
+        }
+        return " ($formatted)"
     }
 
     /**

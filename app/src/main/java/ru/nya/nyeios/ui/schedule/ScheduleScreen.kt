@@ -143,8 +143,7 @@ import ru.nya.nyeios.data.notes.hasVisibleContent
 import ru.nya.nyeios.ui.notes.LessonNoteIconButton
 import ru.nya.nyeios.ui.notes.editor.LessonNoteEditorScreen
 import ru.nya.nyeios.ui.notes.reminder.RemindersListSheet
-import ru.nya.nyeios.ui.notes.weekly.HomeworkPullUpHandle
-import ru.nya.nyeios.ui.notes.weekly.WeeklyHomeworkSheet
+import ru.nya.nyeios.ui.notes.weekly.WeeklyHomeworkHost
 import ru.nya.nyeios.ui.notes.preview.LessonNotePreviewSheet
 import ru.nya.nyeios.ui.onboarding.OnboardingTargetId
 import ru.nya.nyeios.ui.onboarding.onboardingTarget
@@ -267,21 +266,22 @@ fun ScheduleScreen(
                 .weight(1f)
                 .onboardingTarget(OnboardingTargetId.SCHEDULE_AREA)
         ) {
-                if (isHomeworkSheetVisible) {
-                    // Шторка ДЗ на неделю полностью заменяет содержимое области:
-                    // от ряда дней недели до нижней навигации.
-                    WeeklyHomeworkSheet(
-                        currentSchedule = (uiState as? ScheduleUiState.Success)?.schedule,
-                        onDismiss = { isHomeworkSheetVisible = false },
-                        applyWindowInsets = false
-                    )
-                } else if (isRemindersSheetVisible) {
+                if (isRemindersSheetVisible) {
                     // Список напоминаний занимает ту же область, что и шторка ДЗ.
                     RemindersListSheet(
                         onDismiss = { isRemindersSheetVisible = false },
                         applyWindowInsets = false
                     )
-                } else when (uiState) {
+                } else {
+                    // Шторка ДЗ на неделю: выезжает за пальцем по свайпу ручки вверх
+                    // и полностью заменяет содержимое области в открытом состоянии.
+                    WeeklyHomeworkHost(
+                        currentSchedule = (uiState as? ScheduleUiState.Success)?.schedule,
+                        isOpen = isHomeworkSheetVisible,
+                        onOpenChange = { isHomeworkSheetVisible = it },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                    when (uiState) {
                     is ScheduleUiState.Loading -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -681,16 +681,7 @@ fun ScheduleScreen(
                     }
                 }
 
-                // Нижний триггер открытия ДЗ на неделю (Скриншот 2). Плашка с
-                // прозрачным фоном плавает ПОВЕРХ контента и не отнимает у списка
-                // высоту, из-за которой обрезалась последняя карточка. Пока открыта
-                // шторка ДЗ или список напоминаний, узел не композируется вовсе:
-                // ни узла разметки, ни узла доступности.
-                if (!isHomeworkSheetVisible && !isRemindersSheetVisible) {
-                    HomeworkPullUpHandle(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        onSwipeUp = { isHomeworkSheetVisible = true }
-                    )
+                    }
                 }
             }
 

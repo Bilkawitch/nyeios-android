@@ -86,6 +86,7 @@ fun CurriculumScreen(
     onRefresh: () -> Unit,
     onOpenLogin: () -> Unit,
     changes: CurriculumChanges = CurriculumChanges(),
+    weeklyGains: Map<Triple<Int, String, String>, Double> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -314,6 +315,7 @@ fun CurriculumScreen(
                                     CurriculumSubjectCard(
                                         subject = subject,
                                         termNum = activeTerm.termNum,
+                                        weeklyGain = weeklyGains[Triple(activeTerm.termNum, subject.subject, subject.controlType)],
                                         scoreChanges = changes.forTerm(activeTerm.termNum)
                                             ?.forSubject(subject.subject, subject.controlType)
                                             .orEmpty(),
@@ -534,6 +536,8 @@ fun CurriculumSubjectCard(
     termNum: Int = 0,
     /** Непросмотренные изменения баллов предмета из diff-движка; пусто — блока нет. */
     scoreChanges: List<ScoreChange> = emptyList(),
+    /** Средняя прибавка баллов в неделю по истории; null — данных мало, покажем прочерк. */
+    weeklyGain: Double? = null,
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -589,17 +593,19 @@ fun CurriculumSubjectCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Score / Grade display
-                val scorePrimary = when {
-                    subject.finalRating.isNotBlank() && subject.finalRating != "0" -> subject.finalRating
-                    subject.currentScore.isNotBlank() && subject.currentScore != "0" -> subject.currentScore
-                    subject.currentRating.isNotBlank() && subject.currentRating != "0" -> subject.currentRating
-                    subject.termRating.isNotBlank() && subject.termRating != "0" -> subject.termRating
-                    else -> null
-                }
+                // Score / Grade display. Для зачёта/экзамена/диф. зачёта балл показывается
+                // как «N\M»: нынешний балл по прежнему приоритету UI и нужный для
+                // целевой оценки из настроек. Без балла N = 0 — цель видна с самого начала.
+                val targetScore = ru.nya.nyeios.data.model.CurriculumScoreRules.targetScoreFor(
+                    subject,
+                    UiPreferencesManager.targetGrade
+                )
+                val scorePrimary = ru.nya.nyeios.data.model.CurriculumScoreRules.primaryScore(subject)
+                    ?: if (targetScore != null) "0" else null
 
                 val scorePointsStr = stringResource(R.string.curriculum_score_points)
                 val scoreLabel = when {
+                    targetScore != null -> "\\$targetScore"
                     subject.finalRating.isNotBlank() && subject.finalRating != "0" -> "/100"
                     subject.currentScore.isNotBlank() && subject.currentScore != "0" -> scorePointsStr
                     else -> ""
@@ -627,21 +633,25 @@ fun CurriculumSubjectCard(
                     }
 
                     if (scorePrimary != null) {
+                        // Целевой балл M («\51») на YoRHa-теме выделяем сильнее обычного
+                        // суффикса: крупнее и акцентным синим вместо приглушённого.
+                        val isTargetLabel = targetScore != null
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = scorePrimary,
                                 color = ru.nya.nyeios.ui.theme.NierDark,
-                                fontSize = 12.sp,
+                                fontSize = if (isTargetLabel) 13.sp else 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily
                             )
                             if (scoreLabel.isNotEmpty()) {
                                 Text(
                                     text = scoreLabel,
-                                    color = ru.nya.nyeios.ui.theme.NierDim,
-                                    fontSize = 8.sp,
+                                    color = if (isTargetLabel) ru.nya.nyeios.ui.theme.NierBlue else ru.nya.nyeios.ui.theme.NierDim,
+                                    fontSize = if (isTargetLabel) 11.sp else 8.sp,
+                                    fontWeight = if (isTargetLabel) FontWeight.Bold else FontWeight.Normal,
                                     fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
-                                    modifier = Modifier.padding(bottom = 1.dp)
+                                    modifier = Modifier.padding(bottom = if (isTargetLabel) 2.dp else 1.dp)
                                 )
                             }
                         }
@@ -697,6 +707,10 @@ fun CurriculumSubjectCard(
                     if (subject.termRating.isNotBlank()) {
                         BrsDetailRow(label = stringResource(R.string.curriculum_detail_term_rating), value = subject.termRating)
                     }
+                    BrsDetailRow(
+                        label = stringResource(R.string.curriculum_weekly_gain_label),
+                        value = weeklyGain?.let { ru.nya.nyeios.data.history.ScoreHistoryValues.formatWeeklyGain(it) } ?: "—"
+                    )
                     BrsDetailRow(label = stringResource(R.string.curriculum_detail_exam_score), value = subject.examScore.ifEmpty { "0" })
                     BrsDetailRow(label = stringResource(R.string.curriculum_detail_final_rating), value = if (subject.finalRating.isNotBlank() && subject.finalRating != "0") subject.finalRating else "—", isHighlight = true)
                     if (gradeText.isNotEmpty()) {

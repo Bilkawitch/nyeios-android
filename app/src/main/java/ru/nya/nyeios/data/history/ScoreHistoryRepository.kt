@@ -169,6 +169,30 @@ class ScoreHistoryRepository private constructor(
         dao.querySeries(key)
     }
 
+    /**
+     * Средняя прибавка в неделю по всем сериям, ключ — (семестр, предмет, тип контроля)
+     * без группы: экран БРС работает с предметами без привязки к группе. Если у предмета
+     * есть серии в нескольких группах, приоритет — у запомненной группы, затем у любой
+     * серии с computable прибавкой. Серии без данных (см. [ScoreHistoryValues.weeklyGain])
+     * в карту не попадают.
+     */
+    fun weeklyGains(): Map<Triple<Int, String, String>, Double> = synchronized(lock) {
+        val bySubject = dao.distinctSeriesKeys()
+            .groupBy { Triple(it.termNum, it.subject, it.controlType) }
+        val result = HashMap<Triple<Int, String, String>, Double>()
+        for ((subjectKey, keys) in bySubject) {
+            val ordered = keys.sortedByDescending { it.group == lastRememberedGroup }
+            for (key in ordered) {
+                val gain = ScoreHistoryValues.weeklyGain(dao.querySeries(key))
+                if (gain != null) {
+                    result[subjectKey] = gain
+                    break
+                }
+            }
+        }
+        result
+    }
+
     fun stats(): HistoryStats = synchronized(lock) { dao.stats() }
 
     fun clear() {

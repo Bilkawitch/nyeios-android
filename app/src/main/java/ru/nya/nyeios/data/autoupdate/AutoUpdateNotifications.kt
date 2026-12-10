@@ -22,13 +22,26 @@ enum class AutoUpdateStage { START, SCHEDULE, NEXT_WEEK, CURRICULUM, COMPARE }
  *
  * Канал `auto_updates` намеренно `IMPORTANCE_DEFAULT` (не HIGH): это не будильник.
  * Прогресс — детерминированная нотификация с тем же id, что используется для
- * `ForegroundInfo`; итог — `InboxStyle` со списком изменений.
+ * `ForegroundInfo`; итог — сгруппированный пакет в стиле Mihon: сводное уведомление
+ * «NyEIOS» ([setGroupSummary]) и под-уведомления по одному на каждое изменение.
  */
 object AutoUpdateNotifications {
 
     const val CHANNEL_ID = "auto_updates"
     const val PROGRESS_NOTIFICATION_ID = 7301
     const val RESULT_NOTIFICATION_ID = 7302
+
+    /** Ключ группы итогового пакета «сводка + под-уведомления на каждое изменение». */
+    const val GROUP_KEY = "ru.nya.nyeios.autoupdate.changes"
+
+    /** База id под-уведомлений: реальный id = база + индекс в пакете. */
+    const val CHILD_NOTIFICATION_ID_BASE = 7400
+
+    /** Верхняя граница числа под-уведомлений в пакете (остальное — счётчик в сводке). */
+    const val MAX_CHILDREN = 15
+
+    private const val PREFS_NAME = "nyeios_autoupdate_notif"
+    private const val KEY_CHILD_IDS = "child_ids"
 
     /** Разложенный по полям прогресс: заголовок + текст стадии + процент. */
     data class Progress(val percent: Int, val stageText: String, val title: String)
@@ -98,27 +111,30 @@ object AutoUpdateNotifications {
         }
     }
 
-    /** Итоговая нотификация со списком изменений (InboxStyle, не больше 6 строк). */
+    /**
+     * Итоговый пакет: сводка «NyEIOS» (group summary) + по под-уведомлению на каждое
+     * изменение (не больше [MAX_CHILDREN]). Прошлый пакет гасится по сохранённым id,
+     * чтобы дети позапрошлого цикла не висели в шторке рядом с новыми.
+     */
     fun showChanges(
         context: Context,
         schedule: ScheduleChanges,
         curriculum: CurriculumChanges
     ) {
-        val lines = AutoUpdateNotificationText.summaryLines(schedule, curriculum)
-        if (lines.isEmpty()) return
+        val specs = AutoUpdateNotificationText.childSpecs(schedule, curriculum)
+        if (specs.isEmpty()) return
         ensureChannel(context)
+        cancelPreviousChildren(context)
 
-        val title = AutoUpdateNotificationText.resultTitle(true)
-        val style = NotificationCompat.InboxStyle()
-            .setBigContentTitle(title)
-        lines.forEach { style.addLine(it) }
         val openIntent = contentIntent(context, RESULT_NOTIFICATION_ID)
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val summaryText = AutoUpdateNotificationText.groupSummaryText(schedule, curriculum)
+        val summary = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_reminder)
-            .setContentTitle(title)
-            .setContentText(lines.first())
-            .setStyle(style)
+            .setContentTitle("NyEIOS")
+            .setContentText(summaryText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summaryText))
+            .setGroup(GROUP_KEY)
+            .setGroupSummary(true)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -126,12 +142,66 @@ object AutoUpdateNotifications {
             .addAction(0, AppLocale.pick("Открыть", "Open"), openIntent)
             .build()
 
+        val shown = specs.take(MAX_CHILDREN)
+        val postedIds = ArrayList<Int>(shown.size)
         try {
-            NotificationManagerCompat.from(context).notify(RESULT_NOTIFICATION_ID, notification)
+            val manager = NotificationManagerCompat.from(context)
+            manager.notify(RESULT_NOTIFICATION_ID, summary)
+            shown.forEachIndexed { index, spec ->
+                val childId = CHILD_NOTIFICATION_ID_BASE + index
+                val child = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(iconFor(spec.kind))
+                    .setContentTitle(spec.title)
+                    .setContentText(spec.text)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(spec.bigText))
+                    .setGroup(GROUP_KEY)
+                    .setAutoCancel(true)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setContentIntent(contentIntent(context, childId))
+                    .build()
+                manager.notify(childId, child)
+                postedIds += childId
+            }
+            saveChildIds(context, postedIds)
         } catch (_: SecurityException) {
             // Разрешение отозвали между проверкой и показом.
         } catch (_: Exception) {
             // Итоговое уведомление — не критично для цикла.
+        }
+    }
+
+    private fun iconFor(kind: AutoUpdateNotificationText.ChangeChildKind): Int = when (kind) {
+        AutoUpdateNotificationText.ChangeChildKind.ADDED -> R.drawable.ic_notif_added
+        AutoUpdateNotificationText.ChangeChildKind.REMOVED -> R.drawable.ic_notif_removed
+        AutoUpdateNotificationText.ChangeChildKind.MODIFIED -> R.drawable.ic_notif_modified
+        AutoUpdateNotificationText.ChangeChildKind.SCORE -> R.drawable.ic_notif_score
+    }
+
+    private fun cancelPreviousChildren(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val previous = prefs.getString(KEY_CHILD_IDS, null)
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                .orEmpty()
+            if (previous.isEmpty()) return
+            val manager = NotificationManagerCompat.from(context)
+            previous.forEach { manager.cancel(it) }
+            prefs.edit().remove(KEY_CHILD_IDS).apply()
+        } catch (_: Exception) {
+            // Чистка прошлого пакета не должна ломать показ нового.
+        }
+    }
+
+    private fun saveChildIds(context: Context, ids: List<Int>) {
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_CHILD_IDS, ids.joinToString(","))
+                .apply()
+        } catch (_: Exception) {
+            // ignore
         }
     }
 

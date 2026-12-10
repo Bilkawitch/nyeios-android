@@ -30,6 +30,17 @@ class CurriculumViewModel(application: Application) : AndroidViewModel(applicati
     private val _selectedTermNum = MutableStateFlow<Int?>(null)
     val selectedTermNum: StateFlow<Int?> = _selectedTermNum.asStateFlow()
 
+    private val _weeklyGains = MutableStateFlow<Map<Triple<Int, String, String>, Double>>(emptyMap())
+
+    /** Средняя прибавка баллов в неделю по предметам (ключ: семестр, предмет, тип контроля). */
+    val weeklyGains: StateFlow<Map<Triple<Int, String, String>, Double>> = _weeklyGains.asStateFlow()
+
+    private fun refreshWeeklyGains() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _weeklyGains.value = historyRepository.weeklyGains()
+        }
+    }
+
     private var curriculumJob: kotlinx.coroutines.Job? = null
     private var wasLoggedIn: Boolean = repository.authSession.value.isLoggedIn
 
@@ -47,6 +58,11 @@ class CurriculumViewModel(application: Application) : AndroidViewModel(applicati
             )
         } else {
             loadCachedOnly()
+        }
+
+        // Импорт истории из шита двигает revision — прибавки пересчитываются тем же путём.
+        viewModelScope.launch {
+            historyRepository.revision.collect { refreshWeeklyGains() }
         }
 
         // React to auth state changes
@@ -85,6 +101,7 @@ class CurriculumViewModel(application: Application) : AndroidViewModel(applicati
             // История пишется в SQLite в фоне: показ кэша не должен ждать диск.
             viewModelScope.launch(Dispatchers.IO) {
                 historyRepository.onCurriculumFetched(cached)
+                _weeklyGains.value = historyRepository.weeklyGains()
             }
         }
         // If no cache and logged in, stay in Loading — user will refresh
@@ -126,6 +143,7 @@ class CurriculumViewModel(application: Application) : AndroidViewModel(applicati
                 // Снимок истории — только после обновления StateFlow и вне главного потока.
                 viewModelScope.launch(Dispatchers.IO) {
                     historyRepository.onCurriculumFetched(terms)
+                    _weeklyGains.value = historyRepository.weeklyGains()
                 }
             }.onFailure { error ->
                 _uiState.value = CurriculumUiState.Error(

@@ -10,6 +10,8 @@ import ru.nya.nyeios.data.autoupdate.AutoUpdateNotificationText
 import ru.nya.nyeios.data.autoupdate.AutoUpdateStage
 import ru.nya.nyeios.data.changes.CurriculumChanges
 import ru.nya.nyeios.data.changes.LessonChangeKind
+import ru.nya.nyeios.data.changes.LessonField
+import ru.nya.nyeios.data.changes.LessonFieldChange
 import ru.nya.nyeios.data.changes.LessonRef
 import ru.nya.nyeios.data.changes.ScheduleChanges
 import ru.nya.nyeios.data.changes.ScoreChange
@@ -44,7 +46,8 @@ class AutoUpdateNotificationTextTest {
         day: String = "Чт",
         subject: String = "Лексика",
         lessonNumber: String = "2",
-        subgroup: String = ""
+        subgroup: String = "",
+        fieldChanges: List<LessonFieldChange> = emptyList()
     ): LessonRef = LessonRef(
         weekKey = "21.07.2026_27.07.2026",
         dateString = date,
@@ -55,7 +58,8 @@ class AutoUpdateNotificationTextTest {
         subject = subject,
         room = "401",
         teacher = "Иванова И.И.",
-        type = "PRACTICE"
+        type = "PRACTICE",
+        fieldChanges = fieldChanges
     )
 
     private fun week(
@@ -371,6 +375,137 @@ class AutoUpdateNotificationTextTest {
             ),
             lines
         )
+    }
+
+    // --- childSpecs: под-уведомления сгруппированного уведомления ---
+
+    @Test
+    fun childSpecsEmptyWhenNothingChanged() {
+        assertTrue(AutoUpdateNotificationText.childSpecs(ScheduleChanges(), CurriculumChanges()).isEmpty())
+    }
+
+    @Test
+    fun childSpecsAddedLessonHasDistinctTitleAndDetails() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            CurriculumChanges()
+        )
+
+        assertEquals(1, specs.size)
+        val spec = specs.single()
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.ADDED, spec.kind)
+        assertTrue("title: ${spec.title}", spec.title.contains("Добавлена"))
+        assertTrue(spec.bigText.contains("26.07"))
+        assertTrue(spec.bigText.contains("Лексика"))
+        assertTrue(spec.bigText.contains("401"))
+        assertTrue(spec.bigText.contains("Иванова"))
+        assertTrue(spec.bigText.contains("10:15"))
+    }
+
+    @Test
+    fun childSpecsRemovedLessonHasDistinctTitle() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(removed = listOf(lesson()))),
+            CurriculumChanges()
+        )
+
+        val spec = specs.single()
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.REMOVED, spec.kind)
+        assertTrue("title: ${spec.title}", spec.title.contains("Удалена"))
+        assertTrue(spec.bigText.contains("Лексика"))
+    }
+
+    @Test
+    fun childSpecsModifiedLessonShowsFieldChanges() {
+        val changed = lesson(
+            fieldChanges = listOf(
+                LessonFieldChange(LessonField.ROOM, "401", "305"),
+                LessonFieldChange(LessonField.TEACHER, "Иванова И.И.", "Петрова П.П."),
+                LessonFieldChange(LessonField.TYPE, "PRACTICE", "LECTURE")
+            )
+        )
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(modified = listOf(changed))),
+            CurriculumChanges()
+        )
+
+        val spec = specs.single()
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.MODIFIED, spec.kind)
+        assertTrue("title: ${spec.title}", spec.title.contains("Изменена"))
+        assertTrue("bigText: ${spec.bigText}", spec.bigText.contains("Кабинет: 401 → 305"))
+        assertTrue("bigText: ${spec.bigText}", spec.bigText.contains("Преподаватель: Иванова И.И. → Петрова П.П."))
+        assertTrue("bigText: ${spec.bigText}", spec.bigText.contains("Тип пары:"))
+    }
+
+    @Test
+    fun childSpecsModifiedWithoutFieldChangesFallsBackToOldLine() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(modified = listOf(lesson()))),
+            CurriculumChanges()
+        )
+
+        val spec = specs.single()
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.MODIFIED, spec.kind)
+        assertTrue(spec.text.contains("изменена"))
+    }
+
+    @Test
+    fun childSpecsScoreShowsSubjectFieldFromToAndDelta() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            ScheduleChanges(),
+            curriculum(TermChanges(1, listOf(score(old = "5", new = "8"))))
+        )
+
+        val spec = specs.single()
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.SCORE, spec.kind)
+        assertTrue("title: ${spec.title}", spec.title.contains("Математика"))
+        assertTrue("bigText: ${spec.bigText}", spec.bigText.contains("Текущий балл: 5 → 8 (+3)"))
+    }
+
+    @Test
+    fun childSpecsScoreDeltaNegativeFractional() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            ScheduleChanges(),
+            curriculum(TermChanges(1, listOf(score(old = "12,5", new = "10"))))
+        )
+
+        val spec = specs.single()
+        assertTrue("bigText: ${spec.bigText}", spec.bigText.contains("12,5 → 10 (-2,5)"))
+    }
+
+    @Test
+    fun childSpecsOrderScheduleBeforeScores() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            curriculum(TermChanges(1, listOf(score())))
+        )
+
+        assertEquals(2, specs.size)
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.ADDED, specs[0].kind)
+        assertEquals(AutoUpdateNotificationText.ChangeChildKind.SCORE, specs[1].kind)
+    }
+
+    @Test
+    fun childSpecsTitlesLocalizeToEnglish() {
+        Locale.setDefault(Locale("en", "US"))
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            CurriculumChanges()
+        )
+
+        assertTrue("title: ${specs.single().title}", specs.single().title.contains("added"))
+    }
+
+    @Test
+    fun groupSummaryTextCountsBothSections() {
+        val text = AutoUpdateNotificationText.groupSummaryText(
+            schedule(week(added = listOf(lesson()), removed = listOf(lesson(subject = "Физика")))),
+            curriculum(TermChanges(1, listOf(score())))
+        )
+
+        assertTrue("summary: $text", text.contains("3"))
+        assertTrue("summary: $text", text.contains("расписание"))
+        assertTrue("summary: $text", text.contains("БРС"))
     }
 
     // --- проценты стадий ---

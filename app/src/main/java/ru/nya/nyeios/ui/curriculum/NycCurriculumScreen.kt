@@ -103,6 +103,7 @@ fun NycCurriculumScreen(
     onRefresh: () -> Unit,
     onOpenLogin: () -> Unit,
     changes: CurriculumChanges = CurriculumChanges(),
+    weeklyGains: Map<Triple<Int, String, String>, Double> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     // История баллов: полноэкранный NyC-диалог поверх вкладки БРС.
@@ -293,6 +294,7 @@ fun NycCurriculumScreen(
                                 itemsIndexed(activeTerm.subjects) { index, subject ->
                                     NycSubjectCard(
                                         subject = subject,
+                                        weeklyGain = weeklyGains[Triple(activeTerm.termNum, subject.subject, subject.controlType)],
                                         scoreChanges = changes
                                             .forTerm(activeTerm.termNum)
                                             ?.forSubject(subject.subject, subject.controlType)
@@ -528,6 +530,7 @@ private fun NycSum(value: String, label: String, color: Color, modifier: Modifie
 private fun NycSubjectCard(
     subject: CurriculumSubject,
     scoreChanges: List<ScoreChange> = emptyList(),
+    weeklyGain: Double? = null,
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -540,17 +543,20 @@ private fun NycSubjectCard(
         CurriculumControlType.OTHER -> NierBlue
     }
 
-    // Same primary-score priority as the legacy card.
-    val scorePrimary = when {
-        subject.finalRating.isNotBlank() && subject.finalRating != "0" -> subject.finalRating
-        subject.currentScore.isNotBlank() && subject.currentScore != "0" -> subject.currentScore
-        subject.currentRating.isNotBlank() && subject.currentRating != "0" -> subject.currentRating
-        subject.termRating.isNotBlank() && subject.termRating != "0" -> subject.termRating
-        else -> null
-    }
+    // Same primary-score priority as the legacy card. Для зачёта/экзамена/диф. зачёта
+    // балл показывается как «N\M» (нужный балл — по целевой оценке из настроек);
+    // без балла N = 0, чтобы цель была видна с самого начала семестра.
+    val targetScore = ru.nya.nyeios.data.model.CurriculumScoreRules.targetScoreFor(
+        subject,
+        UiPreferencesManager.targetGrade
+    )
+    val scorePrimary = ru.nya.nyeios.data.model.CurriculumScoreRules.primaryScore(subject)
+        ?: if (targetScore != null) "0" else null
+    val isFinalScale = subject.finalRating.isNotBlank() && subject.finalRating.trim() != "0"
     val scorePointsStr = stringResource(R.string.curriculum_score_points)
     val scoreLabel = when {
-        subject.finalRating.isNotBlank() && subject.finalRating != "0" -> "/ 100"
+        targetScore != null -> "\\$targetScore"
+        isFinalScale -> "/ 100"
         subject.currentScore.isNotBlank() && subject.currentScore != "0" -> scorePointsStr
         else -> ""
     }
@@ -650,7 +656,7 @@ private fun NycSubjectCard(
                 }
                 // Progress bar only for /100 finals (mockup semantics); current
                 // points use an unknown scale, so text alone is shown for them.
-                if (scoreLabel == "/ 100" && scoreNum != null) {
+                if (isFinalScale && scoreNum != null) {
                     Box(
                         modifier = Modifier
                             .width(58.dp)
@@ -706,6 +712,10 @@ private fun NycSubjectCard(
                 if (subject.termRating.isNotBlank()) {
                     NycDetailRow(label = stringResource(R.string.curriculum_detail_term_rating), value = subject.termRating)
                 }
+                NycDetailRow(
+                    label = stringResource(R.string.curriculum_weekly_gain_label),
+                    value = weeklyGain?.let { ru.nya.nyeios.data.history.ScoreHistoryValues.formatWeeklyGain(it) } ?: "—"
+                )
                 NycDetailRow(label = stringResource(R.string.curriculum_detail_exam_score), value = subject.examScore.ifEmpty { "0" })
                 NycDetailRow(
                     label = stringResource(R.string.curriculum_detail_final_rating),

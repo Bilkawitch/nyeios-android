@@ -76,6 +76,29 @@ object ScoreHistoryValues {
         return normalized.toDoubleOrNull()
     }
 
+    /**
+     * Средняя прибавка баллов в неделю по серии: (последнее − первое) / недель между
+     * первой и последней точками с числовым баллом. Null, если точек меньше двух или
+     * весь ряд короче суток (экстраполяция на неделю по нескольким часам врёт).
+     */
+    fun weeklyGain(points: List<ScoreHistoryPoint>): Double? {
+        val series = points
+            .mapNotNull { point -> primaryValue(point.scores)?.let { point.recordedAtMs to it } }
+            .sortedBy { it.first }
+        if (series.size < 2) return null
+        val spanMs = series.last().first - series.first().first
+        if (spanMs < MILLIS_PER_DAY) return null
+        val weeks = spanMs.toDouble() / MILLIS_PER_WEEK
+        return (series.last().second - series.first().second) / weeks
+    }
+
+    /** Человекочитаемый вид прибавки: «+3.2», «-1.0», «+0.0» — в локли устройства. */
+    fun formatWeeklyGain(gain: Double): String =
+        String.format(java.util.Locale.getDefault(), "%+.1f", gain)
+
+    private const val MILLIS_PER_DAY = 86_400_000L
+    private const val MILLIS_PER_WEEK = MILLIS_PER_DAY * 7L
+
     /** Значение считается отсутствующим, если оно пустое или ровно "0" (как в UI). */
     fun isAbsent(raw: String): Boolean {
         val trimmed = raw.trim()

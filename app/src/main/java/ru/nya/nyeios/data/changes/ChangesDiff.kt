@@ -168,7 +168,10 @@ object ChangesDiff {
             if (baselineLesson == null) {
                 added += latestLesson.toLessonRef(weekKey)
             } else if (isModified(baselineLesson, latestLesson)) {
-                modified += latestLesson.toLessonRef(weekKey)
+                modified += latestLesson.toLessonRef(
+                    weekKey,
+                    fieldChanges(baselineLesson, latestLesson)
+                )
             }
         }
         for ((key, baselineLesson) in baselineByKey) {
@@ -196,7 +199,32 @@ object ChangesDiff {
             baseline.type != latest.type ||
             baseline.time != latest.time
 
-    private fun LessonSnapshot.toLessonRef(weekKey: String): LessonRef = LessonRef(
+    /** Полевые изменения baseline -> latest в фиксированном порядке для UI/уведомлений. */
+    private fun fieldChanges(
+        baseline: LessonSnapshot,
+        latest: LessonSnapshot
+    ): List<LessonFieldChange> = buildList {
+        if (baseline.subject != latest.subject) {
+            add(LessonFieldChange(LessonField.SUBJECT, baseline.subject, latest.subject))
+        }
+        if (baseline.room != latest.room) {
+            add(LessonFieldChange(LessonField.ROOM, baseline.room, latest.room))
+        }
+        if (baseline.teacher != latest.teacher) {
+            add(LessonFieldChange(LessonField.TEACHER, baseline.teacher, latest.teacher))
+        }
+        if (baseline.type != latest.type) {
+            add(LessonFieldChange(LessonField.TYPE, baseline.type, latest.type))
+        }
+        if (baseline.time != latest.time) {
+            add(LessonFieldChange(LessonField.TIME, baseline.time, latest.time))
+        }
+    }
+
+    private fun LessonSnapshot.toLessonRef(
+        weekKey: String,
+        fieldChanges: List<LessonFieldChange> = emptyList()
+    ): LessonRef = LessonRef(
         weekKey = weekKey,
         dateString = dateString,
         dayName = dayName,
@@ -206,7 +234,8 @@ object ChangesDiff {
         subject = subject,
         room = room,
         teacher = teacher,
-        type = type
+        type = type,
+        fieldChanges = fieldChanges
     )
 
     /**

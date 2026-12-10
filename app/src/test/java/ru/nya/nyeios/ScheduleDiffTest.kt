@@ -6,6 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.nya.nyeios.data.changes.ChangesDiff
+import ru.nya.nyeios.data.changes.LessonField
+import ru.nya.nyeios.data.changes.LessonFieldChange
 import ru.nya.nyeios.data.changes.LessonKeys
 import ru.nya.nyeios.data.changes.ScheduleChanges
 import ru.nya.nyeios.data.changes.WeekChanges
@@ -190,6 +192,41 @@ class ScheduleDiffTest {
             assertEquals(0, week.added.size)
             assertEquals(0, week.removed.size)
         }
+    }
+
+    @Test
+    fun modifiedLessonCarriesFieldChanges() {
+        val before = lesson()
+        val after = before.copy(room = "305", teacher = "Петров П.П.", type = LessonType.PRACTICE)
+        val changes = diff(listOf(day(lessons = listOf(before))), listOf(day(lessons = listOf(after))))
+
+        val modified = changes.getValue(weekKey).modified.single()
+        assertEquals(
+            listOf(
+                LessonFieldChange(LessonField.ROOM, "101", "305"),
+                LessonFieldChange(LessonField.TEACHER, "Иванов И.И.", "Петров П.П."),
+                LessonFieldChange(LessonField.TYPE, "LECTURE", "PRACTICE")
+            ),
+            modified.fieldChanges
+        )
+    }
+
+    @Test
+    fun addedAndRemovedLessonsHaveNoFieldChanges() {
+        val kept = lesson()
+        val extra = lesson(time = "10:15 - 11:45", lessonNumber = "2", subject = "Физика")
+
+        val addedChanges = diff(
+            listOf(day(lessons = listOf(kept))),
+            listOf(day(lessons = listOf(kept, extra)))
+        )
+        assertEquals(emptyList<LessonFieldChange>(), addedChanges.getValue(weekKey).added.single().fieldChanges)
+
+        val removedChanges = diff(
+            listOf(day(lessons = listOf(kept, extra))),
+            listOf(day(lessons = listOf(kept)))
+        )
+        assertEquals(emptyList<LessonFieldChange>(), removedChanges.getValue(weekKey).removed.single().fieldChanges)
     }
 
     @Test

@@ -3,6 +3,16 @@ package ru.nya.nyeios.data.changes
 /** Вид изменения пары в расписании. */
 enum class LessonChangeKind { ADDED, MODIFIED, REMOVED }
 
+/** Поле пары, по которому diff увидел изменение (для текста уведомлений). */
+enum class LessonField { SUBJECT, ROOM, TEACHER, TYPE, TIME }
+
+/** Одно полевое изменение пары: «старое → новое» (сырые значения снимков). */
+data class LessonFieldChange(
+    val field: LessonField,
+    val oldValue: String,
+    val newValue: String
+)
+
 /** Ссылка на пару в неделе — самодостаточный снимок для UI и уведомлений. */
 data class LessonRef(
     val weekKey: String,
@@ -14,7 +24,12 @@ data class LessonRef(
     val subject: String,
     val room: String,
     val teacher: String,
-    val type: String             // LessonType.name
+    val type: String,            // LessonType.name
+    /**
+     * Что именно изменилось — только для MODIFIED. Старый JSON в кэше поля не имеет:
+     * Gson при чтении оставит null, поэтому потребители обязаны звать `orEmpty()`.
+     */
+    val fieldChanges: List<LessonFieldChange> = emptyList()
 )
 
 /**

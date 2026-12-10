@@ -349,6 +349,10 @@
     <string name="curriculum_detail_final_rating">Final rating:</string>
     <string name="curriculum_detail_final_grade">Final grade:</string>
     <string name="curriculum_score_points"> pts.</string>
+    <string name="curriculum_weekly_gain_label">Average weekly gain:</string>
+    <string name="settings_target_grade_section_title">[ 05 - TARGET GRADE ]</string>
+    <string name="settings_target_grade_title">Target grade</string>
+    <string name="settings_target_grade_desc">Exams and graded tests: 51 pts for a "3", 68 for a "4"; pass/fail tests need 51.</string>
     <string name="curriculum_hours_fmt">%1$s H</string>
     <string name="curriculum_zet_fmt">%1$s CR</string>
     <string name="curriculum_mark_excellent">EXC.</string>

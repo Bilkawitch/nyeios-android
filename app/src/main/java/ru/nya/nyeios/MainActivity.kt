@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
                     val feedUiState by feedViewModel.uiState.collectAsState()
                     val feedSyncProgress by feedViewModel.feedSyncProgress.collectAsState()
                     val curriculumUiState by curriculumViewModel.uiState.collectAsState()
+                    val curriculumWeeklyGains by curriculumViewModel.weeklyGains.collectAsState()
                     val settingsUiState by settingsViewModel.uiState.collectAsState()
                     val eiosHealthState by eiosHealthViewModel.uiState.collectAsState()
 
@@ -1032,7 +1033,8 @@ class MainActivity : ComponentActivity() {
                                                 onSelectTerm = { curriculumViewModel.selectTerm(it) },
                                                 onRefresh = { eiosHealthViewModel.requestRefresh { curriculumViewModel.refresh() } },
                                                 onOpenLogin = { scheduleViewModel.showLoginSheet() },
-                                                changes = curriculumChanges
+                                                changes = curriculumChanges,
+                                                weeklyGains = curriculumWeeklyGains
                                             )
                                         } else {
                                             CurriculumScreen(
@@ -1040,7 +1042,8 @@ class MainActivity : ComponentActivity() {
                                                 onSelectTerm = { curriculumViewModel.selectTerm(it) },
                                                 onRefresh = { eiosHealthViewModel.requestRefresh { curriculumViewModel.refresh() } },
                                                 onOpenLogin = { scheduleViewModel.showLoginSheet() },
-                                                changes = curriculumChanges
+                                                changes = curriculumChanges,
+                                                weeklyGains = curriculumWeeklyGains
                                             )
                                         }
                                         3 -> if (isNycModern) {

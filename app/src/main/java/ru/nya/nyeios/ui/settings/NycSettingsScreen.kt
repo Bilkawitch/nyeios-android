@@ -1726,6 +1726,69 @@ private fun NycThemeContent() {
             }
         }
 
+        // ── 05. ЦЕЛЕВАЯ ОЦЕНКА ──
+        NycSecHdr(stringResource(R.string.settings_target_grade_section_title))
+
+        NycSetCard {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_target_grade_title),
+                    color = nycText,
+                    fontFamily = NycSansFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        ru.nya.nyeios.data.model.CurriculumScoreRules.TARGET_GRADE_GOOD,
+                        ru.nya.nyeios.data.model.CurriculumScoreRules.TARGET_GRADE_GREAT
+                    ).forEach { grade ->
+                        val isSelected = grade == UiPreferencesManager.targetGrade
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .then(
+                                    if (isSelected) {
+                                        Modifier
+                                            .background(NycCyan.copy(alpha = 0.15f))
+                                            .border(1.5.dp, NycCyan, RoundedCornerShape(10.dp))
+                                    } else {
+                                        Modifier
+                                            .background(Color(150, 185, 235, alpha = 12))
+                                            .border(1.dp, Color(150, 185, 235, alpha = 20), RoundedCornerShape(10.dp))
+                                    }
+                                )
+                                .clickable { UiPreferencesManager.setTargetGrade(context, grade) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = grade.toString(),
+                                color = if (isSelected) NycCyan else nycFaint,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = NycMonoFamily,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.settings_target_grade_desc),
+                    color = nycFaint,
+                    fontFamily = NycSansFamily,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
