@@ -756,6 +756,11 @@
     <string name="settings_history_empty">История пуста — нечего экспортировать</string>
 
     <!-- Teacher search -->
+    <string name="settings_menu_main">Главная</string>
+    <string name="settings_menu_theme">Тема</string>
+    <string name="settings_menu_language">Язык</string>
+    <string name="settings_menu_version">Версия</string>
+    <string name="settings_menu_score_history">История баллов</string>
     <string name="teacher_search_title">Поиск преподавателя</string>
     <string name="teacher_search_open">Найти преподавателя</string>
     <string name="teacher_search_open_desc">Где преподаватель сейчас: пара, аудитория и маршрут по карте — по всем группам.</string>

@@ -748,6 +748,11 @@
     <string name="settings_history_empty">History is empty, nothing to export</string>
 
     <!-- Teacher search -->
+    <string name="settings_menu_main">Main</string>
+    <string name="settings_menu_theme">Theme</string>
+    <string name="settings_menu_language">Language</string>
+    <string name="settings_menu_version">Version</string>
+    <string name="settings_menu_score_history">Score history</string>
     <string name="teacher_search_title">Teacher search</string>
     <string name="teacher_search_open">Find a teacher</string>
     <string name="teacher_search_open_desc">Where the teacher is now: lesson, room and route on the map — across all groups.</string>

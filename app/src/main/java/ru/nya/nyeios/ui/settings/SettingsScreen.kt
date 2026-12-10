@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import ru.nya.nyeios.R
@@ -103,66 +105,138 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     updateViewModel: UpdateViewModel? = null,
     onReplayOnboarding: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    route: SettingsRoute? = null,
+    onBackToMenu: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var teacherSearchOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(NierBg)
     ) {
-        // Subtabs Selector (ОБЩЕЕ / ТЕМА / ВЕРСИЯ)
-        SettingsSubtabBar(
-            currentSubtab = uiState.currentSubtab,
-            onSelectSubtab = {
-                teacherSearchOpen = false
-                viewModel.selectSubtab(it)
-            }
-        )
-
-        NierDotRow()
-
-        // Content Area
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            if (teacherSearchOpen) {
-                ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = { teacherSearchOpen = false })
-            } else when (uiState.currentSubtab) {
-                SettingsSubtab.GENERAL -> {
-                    GeneralSettingsContent(
-                        uiState = uiState,
-                        onMeasurePing = { viewModel.measurePing() },
-                        onRefreshIp = { viewModel.fetchExternalIp() },
-                        onRefreshAll = { viewModel.refreshDiagnostics() },
-                        onCheckEndpoints = { viewModel.checkEndpoints() },
-                        onCheckViaServer = { viewModel.checkViaMonitor() },
-                        onReplayOnboarding = onReplayOnboarding,
-                        onOpenTeacherSearch = { teacherSearchOpen = true }
-                    )
-                }
-                SettingsSubtab.THEME -> {
-                    ThemeSettingsContent()
-                }
-                SettingsSubtab.VERSION -> {
-                    VersionSettingsContent(
-                        uiState = uiState,
-                        onCheckForUpdates = { viewModel.checkForUpdates() },
-                        onDownloadUpdate = { info ->
-                            updateViewModel?.downloadApk(info)
+        if (route != null) {
+            LegacySettingsDestinationHeader(route = route, onBack = onBackToMenu)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                when (route) {
+                    SettingsRoute.MAIN -> {
+                        GeneralSettingsContent(
+                            uiState = uiState,
+                            onMeasurePing = { viewModel.measurePing() },
+                            onRefreshIp = { viewModel.fetchExternalIp() },
+                            onRefreshAll = { viewModel.refreshDiagnostics() },
+                            onCheckEndpoints = { viewModel.checkEndpoints() },
+                            onCheckViaServer = { viewModel.checkViaMonitor() },
+                            onReplayOnboarding = onReplayOnboarding,
+                            onOpenTeacherSearch = {}
+                        )
+                    }
+                    SettingsRoute.VERSION -> {
+                        VersionSettingsContent(
+                            uiState = uiState,
+                            onCheckForUpdates = { viewModel.checkForUpdates() },
+                            onDownloadUpdate = { info ->
+                                updateViewModel?.downloadApk(info)
+                            }
+                        )
+                    }
+                    SettingsRoute.SCORE_HISTORY -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            ScoreHistorySettingsSection()
                         }
-                    )
+                    }
+                    SettingsRoute.TEACHER_SEARCH -> {
+                        ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = onBackToMenu)
+                    }
                 }
-                SettingsSubtab.LANGUAGE -> {
-                    LanguageSettingsContent()
+            }
+        } else {
+            // Временный фолбэк до удаления подтабов (онбординг ставит таб 3 напрямую).
+            SettingsSubtabBar(
+                currentSubtab = uiState.currentSubtab,
+                onSelectSubtab = { viewModel.selectSubtab(it) }
+            )
+
+            NierDotRow()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                when (uiState.currentSubtab) {
+                    SettingsSubtab.GENERAL -> {
+                        GeneralSettingsContent(
+                            uiState = uiState,
+                            onMeasurePing = { viewModel.measurePing() },
+                            onRefreshIp = { viewModel.fetchExternalIp() },
+                            onRefreshAll = { viewModel.refreshDiagnostics() },
+                            onCheckEndpoints = { viewModel.checkEndpoints() },
+                            onCheckViaServer = { viewModel.checkViaMonitor() },
+                            onReplayOnboarding = onReplayOnboarding,
+                            onOpenTeacherSearch = {}
+                        )
+                    }
+                    SettingsSubtab.THEME -> {
+                        ThemeSettingsContent()
+                    }
+                    SettingsSubtab.VERSION -> {
+                        VersionSettingsContent(
+                            uiState = uiState,
+                            onCheckForUpdates = { viewModel.checkForUpdates() },
+                            onDownloadUpdate = { info ->
+                                updateViewModel?.downloadApk(info)
+                            }
+                        )
+                    }
+                    SettingsSubtab.LANGUAGE -> {
+                        LanguageSettingsContent()
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LegacySettingsDestinationHeader(route: SettingsRoute, onBack: () -> Unit) {
+    val titleRes = when (route) {
+        SettingsRoute.MAIN -> R.string.settings_menu_main
+        SettingsRoute.VERSION -> R.string.settings_menu_version
+        SettingsRoute.SCORE_HISTORY -> R.string.settings_menu_score_history
+        SettingsRoute.TEACHER_SEARCH -> R.string.teacher_search_title
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = null,
+                tint = NierDark
+            )
+        }
+        Text(
+            text = stringResource(titleRes),
+            color = NierDark,
+            fontFamily = RajdhaniFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            letterSpacing = 0.8.sp
+        )
+    }
+    NierDotRow()
 }
 
 @Composable

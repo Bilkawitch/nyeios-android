@@ -132,6 +132,8 @@ import ru.nya.nyeios.ui.schedule.NycScheduleScreen
 import ru.nya.nyeios.ui.schedule.ScheduleViewModel
 import ru.nya.nyeios.ui.settings.SettingsScreen
 import ru.nya.nyeios.ui.settings.NycSettingsScreen
+import ru.nya.nyeios.ui.settings.SettingsMenuSheet
+import ru.nya.nyeios.ui.settings.SettingsRoute
 import ru.nya.nyeios.ui.settings.SettingsViewModel
 import ru.nya.nyeios.ui.theme.LectureBlue
 import ru.nya.nyeios.ui.theme.NyEIOSTheme
@@ -228,6 +230,24 @@ class MainActivity : ComponentActivity() {
                     val currentAppVersion = remember(context) { AppVersionProvider.getVersionName(context) }
 
                     var currentTab by rememberSaveable { mutableIntStateOf(0) }
+
+                    // Шторка настроек поверх текущего таба: таб 3 больше не открывается
+                    // напрямую тапом по кнопке — вместо этого выезжает меню пунктов.
+                    var settingsMenuOpen by rememberSaveable { mutableStateOf(false) }
+                    var settingsRouteName by rememberSaveable { mutableStateOf<String?>(null) }
+                    val settingsRoute = settingsRouteName?.let {
+                        runCatching { SettingsRoute.valueOf(it) }.getOrNull()
+                    }
+                    val visualTab = if (settingsMenuOpen || settingsRoute != null) 3 else currentTab
+                    fun selectBottomTab(index: Int) {
+                        if (index == 3) {
+                            settingsMenuOpen = true
+                        } else {
+                            settingsMenuOpen = false
+                            settingsRouteName = null
+                            currentTab = index
+                        }
+                    }
 
                     val scheduleUiState by scheduleViewModel.uiState.collectAsState()
                     val weekOffset by scheduleViewModel.weekOffset.collectAsState()
@@ -806,8 +826,8 @@ class MainActivity : ComponentActivity() {
                         bottomBar = {
                             if (isNycModern) {
                                 NycBottomNav(
-                                    currentTab = currentTab,
-                                    onSelect = { currentTab = it },
+                                    currentTab = visualTab,
+                                    onSelect = { selectBottomTab(it) },
                                     scheduleBadge = scheduleBadge,
                                     curriculumBadge = curriculumBadge
                                 )
@@ -820,7 +840,7 @@ class MainActivity : ComponentActivity() {
                             )
                             // Selection marker glides between the four destinations on tab change.
                             val navMarkerIndex by animateFloatAsState(
-                                targetValue = currentTab.toFloat(),
+                                targetValue = visualTab.toFloat(),
                                 animationSpec = UiPreferencesManager.gated(
                                     spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -866,7 +886,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                 ) {
                                     tabs.forEach { (index, icon, title) ->
-                                        val isSelected = currentTab == index
+                                        val isSelected = visualTab == index
                                         val itemTint = if (isSelected) {
                                             ru.nya.nyeios.ui.theme.selectionAccent()
                                         } else {
@@ -888,7 +908,7 @@ class MainActivity : ComponentActivity() {
                                                 )
                                                 .selectable(
                                                     selected = isSelected,
-                                                    onClick = { currentTab = index },
+                                                    onClick = { selectBottomTab(index) },
                                                     role = Role.Tab
                                                 )
                                                 .padding(top = 8.dp, bottom = 4.dp),
@@ -1053,6 +1073,11 @@ class MainActivity : ComponentActivity() {
                                                 onReplayOnboarding = {
                                                     currentTab = 0
                                                     onboardingViewModel.replay()
+                                                },
+                                                route = settingsRoute,
+                                                onBackToMenu = {
+                                                    settingsRouteName = null
+                                                    settingsMenuOpen = true
                                                 }
                                             )
                                         } else {
@@ -1062,6 +1087,11 @@ class MainActivity : ComponentActivity() {
                                                 onReplayOnboarding = {
                                                     currentTab = 0
                                                     onboardingViewModel.replay()
+                                                },
+                                                route = settingsRoute,
+                                                onBackToMenu = {
+                                                    settingsRouteName = null
+                                                    settingsMenuOpen = true
                                                 }
                                             )
                                         }
@@ -1085,6 +1115,23 @@ class MainActivity : ComponentActivity() {
                                     state = updateUiState,
                                     viewModel = updateViewModel
                                 )
+                            }
+
+                            // Шторка настроек поверх текущего контента (таб не меняется).
+                            if (settingsMenuOpen && settingsRoute == null) {
+                                SettingsMenuSheet(
+                                    onDismiss = { settingsMenuOpen = false },
+                                    onOpenRoute = { route ->
+                                        settingsRouteName = route.name
+                                        settingsMenuOpen = false
+                                        currentTab = 3
+                                    }
+                                )
+                            }
+                            // Назад из экрана назначения настроек — обратно в шторку-меню.
+                            androidx.activity.compose.BackHandler(enabled = settingsRoute != null) {
+                                settingsRouteName = null
+                                settingsMenuOpen = true
                             }
 
                             // EIOS health gate — themed warning when the monitor says the portal

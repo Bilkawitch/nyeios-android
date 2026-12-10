@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -113,53 +115,121 @@ fun NycSettingsScreen(
     viewModel: SettingsViewModel,
     updateViewModel: UpdateViewModel? = null,
     onReplayOnboarding: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    route: SettingsRoute? = null,
+    onBackToMenu: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var teacherSearchOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        NycSubtabBar(
-            currentSubtab = uiState.currentSubtab,
-            onSelectSubtab = {
-                teacherSearchOpen = false
-                viewModel.selectSubtab(it)
-            }
-        )
-
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            if (teacherSearchOpen) {
-                ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = { teacherSearchOpen = false })
-            } else when (uiState.currentSubtab) {
-                SettingsSubtab.GENERAL -> {
-                    NycGeneralContent(
-                        uiState = uiState,
-                        onMeasurePing = { viewModel.measurePing() },
-                        onRefreshIp = { viewModel.fetchExternalIp() },
-                        onRefreshAll = { viewModel.refreshDiagnostics() },
-                        onCheckEndpoints = { viewModel.checkEndpoints() },
-                        onCheckViaServer = { viewModel.checkViaMonitor() },
-                        onReplayOnboarding = onReplayOnboarding,
-                        onOpenTeacherSearch = { teacherSearchOpen = true }
-                    )
-                }
-                SettingsSubtab.THEME -> {
-                    NycThemeContent()
-                }
-                SettingsSubtab.VERSION -> {
-                    NycVersionContent(
-                        uiState = uiState,
-                        onCheckForUpdates = { viewModel.checkForUpdates() },
-                        onDownloadUpdate = { info: UpdateInfo ->
-                            updateViewModel?.downloadApk(info)
+        if (route != null) {
+            NycSettingsDestinationHeader(route = route, onBack = onBackToMenu)
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                when (route) {
+                    SettingsRoute.MAIN -> {
+                        NycGeneralContent(
+                            uiState = uiState,
+                            onMeasurePing = { viewModel.measurePing() },
+                            onRefreshIp = { viewModel.fetchExternalIp() },
+                            onRefreshAll = { viewModel.refreshDiagnostics() },
+                            onCheckEndpoints = { viewModel.checkEndpoints() },
+                            onCheckViaServer = { viewModel.checkViaMonitor() },
+                            onReplayOnboarding = onReplayOnboarding,
+                            onOpenTeacherSearch = {}
+                        )
+                    }
+                    SettingsRoute.VERSION -> {
+                        NycVersionContent(
+                            uiState = uiState,
+                            onCheckForUpdates = { viewModel.checkForUpdates() },
+                            onDownloadUpdate = { info: UpdateInfo ->
+                                updateViewModel?.downloadApk(info)
+                            }
+                        )
+                    }
+                    SettingsRoute.SCORE_HISTORY -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            NycScoreHistorySettingsSection()
                         }
-                    )
+                    }
+                    SettingsRoute.TEACHER_SEARCH -> {
+                        ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = onBackToMenu)
+                    }
                 }
-                SettingsSubtab.LANGUAGE -> {
-                    NycLanguageContent()
+            }
+        } else {
+            // Временный фолбэк до удаления подтабов (онбординг ставит таб 3 напрямую).
+            NycSubtabBar(
+                currentSubtab = uiState.currentSubtab,
+                onSelectSubtab = { viewModel.selectSubtab(it) }
+            )
+
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                when (uiState.currentSubtab) {
+                    SettingsSubtab.GENERAL -> {
+                        NycGeneralContent(
+                            uiState = uiState,
+                            onMeasurePing = { viewModel.measurePing() },
+                            onRefreshIp = { viewModel.fetchExternalIp() },
+                            onRefreshAll = { viewModel.refreshDiagnostics() },
+                            onCheckEndpoints = { viewModel.checkEndpoints() },
+                            onCheckViaServer = { viewModel.checkViaMonitor() },
+                            onReplayOnboarding = onReplayOnboarding,
+                            onOpenTeacherSearch = {}
+                        )
+                    }
+                    SettingsSubtab.THEME -> {
+                        NycThemeContent()
+                    }
+                    SettingsSubtab.VERSION -> {
+                        NycVersionContent(
+                            uiState = uiState,
+                            onCheckForUpdates = { viewModel.checkForUpdates() },
+                            onDownloadUpdate = { info: UpdateInfo ->
+                                updateViewModel?.downloadApk(info)
+                            }
+                        )
+                    }
+                    SettingsSubtab.LANGUAGE -> {
+                        NycLanguageContent()
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NycSettingsDestinationHeader(route: SettingsRoute, onBack: () -> Unit) {
+    val titleRes = when (route) {
+        SettingsRoute.MAIN -> R.string.settings_menu_main
+        SettingsRoute.VERSION -> R.string.settings_menu_version
+        SettingsRoute.SCORE_HISTORY -> R.string.settings_menu_score_history
+        SettingsRoute.TEACHER_SEARCH -> R.string.teacher_search_title
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = null,
+                tint = NycCyan
+            )
+        }
+        Text(
+            text = stringResource(titleRes),
+            color = nycText,
+            fontFamily = NycSansFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp
+        )
     }
 }
 
