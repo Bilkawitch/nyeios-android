@@ -254,8 +254,8 @@
     <string name="theme_thick_borders_desc">1 DP → 2 DP BORDER</string>
     <string name="theme_show_seconds_title">Seconds in sync indicator</string>
     <string name="theme_show_seconds_desc">FORMAT HH:MM:SS</string>
-    <string name="theme_ui_section_title">[ 03 · INTERFACE ]</string>
-    <string name="theme_density_section_title">[ 04 · LIST DENSITY ]</string>
+    <string name="theme_ui_section_title">[ 04 · INTERFACE ]</string>
+    <string name="theme_density_section_title">[ 05 · LIST DENSITY ]</string>
     <string name="density_compact">COMPACT</string>
     <string name="density_standard">STANDARD</string>
     <string name="density_spacious">SPACIOUS</string>
@@ -350,7 +350,7 @@
     <string name="curriculum_detail_final_grade">Final grade:</string>
     <string name="curriculum_score_points"> pts.</string>
     <string name="curriculum_weekly_gain_label">Average weekly gain:</string>
-    <string name="settings_target_grade_section_title">[ 05 - TARGET GRADE ]</string>
+    <string name="settings_target_grade_section_title">[ 06 - TARGET GRADE ]</string>
     <string name="settings_target_grade_title">Target grade</string>
     <string name="settings_target_grade_desc">Exams and graded tests: 51 pts for a "3", 68 for a "4"; pass/fail tests need 51.</string>
     <string name="curriculum_hours_fmt">%1$s H</string>

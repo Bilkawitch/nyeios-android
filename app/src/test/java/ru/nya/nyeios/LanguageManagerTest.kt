@@ -5,7 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 import ru.nya.nyeios.ui.language.AppLanguage
 import ru.nya.nyeios.ui.language.LanguageManager
-import ru.nya.nyeios.ui.settings.SettingsSubtab
+import ru.nya.nyeios.ui.settings.SettingsRoute
 import java.util.Locale
 
 class LanguageManagerTest {
@@ -19,13 +19,12 @@ class LanguageManagerTest {
     }
 
     @Test
-    fun testSettingsSubtabsIncludeLanguage() {
-        assertEquals(4, SettingsSubtab.entries.size)
-        assertEquals(SettingsSubtab.GENERAL, SettingsSubtab.entries[0])
-        assertEquals(SettingsSubtab.THEME, SettingsSubtab.entries[1])
-        assertEquals(SettingsSubtab.VERSION, SettingsSubtab.entries[2])
-        assertEquals(SettingsSubtab.LANGUAGE, SettingsSubtab.entries[3])
-        assertEquals(R.string.settings_tab_language, SettingsSubtab.LANGUAGE.titleResId)
+    fun testSettingsRoutes() {
+        assertEquals(4, SettingsRoute.entries.size)
+        assertEquals(SettingsRoute.MAIN, SettingsRoute.entries[0])
+        assertEquals(SettingsRoute.VERSION, SettingsRoute.entries[1])
+        assertEquals(SettingsRoute.SCORE_HISTORY, SettingsRoute.entries[2])
+        assertEquals(SettingsRoute.TEACHER_SEARCH, SettingsRoute.entries[3])
     }
 
     @Test

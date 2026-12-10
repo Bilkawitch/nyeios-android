@@ -254,8 +254,8 @@
     <string name="theme_thick_borders_desc">1 DP → 2 DP BORDER</string>
     <string name="theme_show_seconds_title">Секунды в индикаторе свежести</string>
     <string name="theme_show_seconds_desc">ФОРМАТ ЧЧ:ММ:СС</string>
-    <string name="theme_ui_section_title">[ 03 · ИНТЕРФЕЙС ]</string>
-    <string name="theme_density_section_title">[ 04 · ПЛОТНОСТЬ СПИСКОВ ]</string>
+    <string name="theme_ui_section_title">[ 04 · ИНТЕРФЕЙС ]</string>
+    <string name="theme_density_section_title">[ 05 · ПЛОТНОСТЬ СПИСКОВ ]</string>
     <string name="density_compact">КОМПАКТНО</string>
     <string name="density_standard">СТАНДАРТ</string>
     <string name="density_spacious">ПРОСТОРНО</string>
@@ -350,7 +350,7 @@
     <string name="curriculum_detail_final_grade">Итоговая оценка:</string>
     <string name="curriculum_score_points"> б.</string>
     <string name="curriculum_weekly_gain_label">Средняя прибавка за неделю:</string>
-    <string name="settings_target_grade_section_title">[ 05 - ЦЕЛЕВАЯ ОЦЕНКА ]</string>
+    <string name="settings_target_grade_section_title">[ 06 - ЦЕЛЕВАЯ ОЦЕНКА ]</string>
     <string name="settings_target_grade_title">Целевая оценка</string>
     <string name="settings_target_grade_desc">Экзамен и диф. зачёт: «3» — 51 балл, «4» — 68 баллов; зачёт — 51.</string>
     <string name="curriculum_hours_fmt">%1$s Ч</string>

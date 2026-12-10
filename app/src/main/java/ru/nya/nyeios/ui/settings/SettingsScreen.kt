@@ -118,12 +118,13 @@ fun SettingsScreen(
     ) {
         if (route != null) {
             LegacySettingsDestinationHeader(route = route, onBack = onBackToMenu)
-            Box(
+        }
+        Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                when (route) {
+                when (route ?: SettingsRoute.MAIN) {
                     SettingsRoute.MAIN -> {
                         GeneralSettingsContent(
                             uiState = uiState,
@@ -133,10 +134,10 @@ fun SettingsScreen(
                             onCheckEndpoints = { viewModel.checkEndpoints() },
                             onCheckViaServer = { viewModel.checkViaMonitor() },
                             onReplayOnboarding = onReplayOnboarding,
-                            onOpenTeacherSearch = {}
                         )
                     }
                     SettingsRoute.VERSION -> {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshVersionInfo() }
                         VersionSettingsContent(
                             uiState = uiState,
                             onCheckForUpdates = { viewModel.checkForUpdates() },
@@ -160,51 +161,6 @@ fun SettingsScreen(
                     }
                 }
             }
-        } else {
-            // Временный фолбэк до удаления подтабов (онбординг ставит таб 3 напрямую).
-            SettingsSubtabBar(
-                currentSubtab = uiState.currentSubtab,
-                onSelectSubtab = { viewModel.selectSubtab(it) }
-            )
-
-            NierDotRow()
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                when (uiState.currentSubtab) {
-                    SettingsSubtab.GENERAL -> {
-                        GeneralSettingsContent(
-                            uiState = uiState,
-                            onMeasurePing = { viewModel.measurePing() },
-                            onRefreshIp = { viewModel.fetchExternalIp() },
-                            onRefreshAll = { viewModel.refreshDiagnostics() },
-                            onCheckEndpoints = { viewModel.checkEndpoints() },
-                            onCheckViaServer = { viewModel.checkViaMonitor() },
-                            onReplayOnboarding = onReplayOnboarding,
-                            onOpenTeacherSearch = {}
-                        )
-                    }
-                    SettingsSubtab.THEME -> {
-                        ThemeSettingsContent()
-                    }
-                    SettingsSubtab.VERSION -> {
-                        VersionSettingsContent(
-                            uiState = uiState,
-                            onCheckForUpdates = { viewModel.checkForUpdates() },
-                            onDownloadUpdate = { info ->
-                                updateViewModel?.downloadApk(info)
-                            }
-                        )
-                    }
-                    SettingsSubtab.LANGUAGE -> {
-                        LanguageSettingsContent()
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -240,65 +196,6 @@ private fun LegacySettingsDestinationHeader(route: SettingsRoute, onBack: () -> 
 }
 
 @Composable
-private fun SettingsSubtabBar(
-    currentSubtab: SettingsSubtab,
-    onSelectSubtab: (SettingsSubtab) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(NierPanel)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        SettingsSubtab.entries.forEach { subtab ->
-            val isSelected = subtab == currentSubtab
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(if (isSelected) NierSelection else NierPanelAlt)
-                    .border(
-                        width = 1.dp,
-                        color = if (isSelected) NierDark else NierBorderLight,
-                        shape = appRectShape()
-                    )
-                    .clickable { onSelectSubtab(subtab) }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // NieR Checkbox indicator [✕] / [☐]
-                    NierCheckbox(
-                        checked = isSelected,
-                        color = if (isSelected) NierSelectionText else NierDark,
-                        size = 12.dp
-                    )
-
-                    val animSubtabTitle = ru.nya.nyeios.ui.language.typewriterText(
-                        text = androidx.compose.ui.res.stringResource(subtab.titleResId),
-                        order = 0.15f + (subtab.ordinal * 0.02f)
-                    )
-                    Text(
-                        text = animSubtabTitle,
-                        color = if (isSelected) NierSelectionText else NierDark,
-                        fontSize = 10.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = RajdhaniFamily,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun GeneralSettingsContent(
     uiState: SettingsUiState,
     onMeasurePing: () -> Unit,
@@ -307,7 +204,6 @@ private fun GeneralSettingsContent(
     onCheckEndpoints: () -> Unit,
     onCheckViaServer: () -> Unit,
     onReplayOnboarding: (() -> Unit)? = null,
-    onOpenTeacherSearch: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -701,29 +597,9 @@ private fun GeneralSettingsContent(
             }
         }
 
-        ScoreHistorySettingsSection()
-
-        // ── 05. ПОИСК ПРЕПОДАВАТЕЛЯ ─────────────────────────────────────
-        SectionHeader(title = stringResource(R.string.teacher_search_title))
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.teacher_search_open_desc),
-                    color = NierDim,
-                    fontSize = 11.sp,
-                    fontFamily = ShareTechMonoFamily
-                )
-                NieROutlineButton(
-                    text = stringResource(R.string.teacher_search_open),
-                    color = NierBlue,
-                    onClick = onOpenTeacherSearch
-                )
-            }
-        }
+        InterfaceSettingsSection()
+        ListDensitySettingsSection()
+        TargetGradeSettingsSection()
 
         Spacer(modifier = Modifier.height(16.dp))
     }
@@ -784,108 +660,6 @@ internal fun ScoreHistorySettingsSection() {
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun ThemeSettingsContent() {
-    val context = LocalContext.current
-    val currentTheme = ThemeManager.currentTheme
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SectionHeader(title = stringResource(R.string.theme_section_title))
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Theme 1: YoRHa Regular
-                ThemeItemRow(
-                    title = stringResource(R.string.theme_regular_title),
-                    subtitle = stringResource(R.string.theme_regular_desc),
-                    isSelected = currentTheme == NierThemeMode.REGULAR,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.REGULAR) }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(NierBorderLight)
-                )
-
-                // Theme 2: YoRHa Night
-                ThemeItemRow(
-                    title = stringResource(R.string.theme_night_title),
-                    subtitle = stringResource(R.string.theme_night_desc),
-                    isSelected = currentTheme == NierThemeMode.NIGHT,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.NIGHT) }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(NierBorderLight)
-                )
-
-                // Theme 3: YoRHa Black (AMOLED)
-                ThemeItemRow(
-                    title = stringResource(R.string.theme_black_title),
-                    subtitle = stringResource(R.string.theme_black_desc),
-                    isSelected = currentTheme == NierThemeMode.BLACK,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.BLACK) }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(NierBorderLight)
-                )
-
-                // Theme 4: YoRHa Retro
-                ThemeItemRow(
-                    title = stringResource(R.string.theme_retro_title),
-                    subtitle = stringResource(R.string.theme_retro_desc),
-                    isSelected = currentTheme == NierThemeMode.RETRO,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.RETRO) }
-                )
-            }
-        }
-
-        // ── 02. ОСОБЫЕ ТЕМЫ ОФОРМЛЕНИЯ ─────────────────────────────────────
-        SectionHeader(title = stringResource(R.string.theme_special_title))
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ThemeItemRow(
-                    title = stringResource(R.string.theme_nyc_title),
-                    subtitle = stringResource(R.string.theme_nyc_desc),
-                    isSelected = currentTheme == NierThemeMode.NYC_MODERN,
-                    onClick = {
-                        ThemeManager.setTheme(context, NierThemeMode.NYC_MODERN)
-                    }
-                )
-            }
-        }
-
-        InterfaceSettingsSection()
-        ListDensitySettingsSection()
-        TargetGradeSettingsSection()
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -1053,121 +827,6 @@ internal fun TargetGradeSettingsSection() {
                     fontFamily = RajdhaniFamily,
                     fontSize = 11.sp,
                     lineHeight = 14.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
-fun LanguageSettingsContent() {
-    val context = LocalContext.current
-    val currentLang = ru.nya.nyeios.ui.language.LanguageManager.currentLanguage
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SectionHeader(
-            title = ru.nya.nyeios.ui.language.typewriterText(
-                androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_settings_title),
-                order = 0.30f
-            )
-        )
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ThemeItemRow(
-                    title = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_system_title),
-                        order = 0.40f
-                    ),
-                    subtitle = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_system_desc),
-                        order = 0.45f
-                    ),
-                    isSelected = currentLang == ru.nya.nyeios.ui.language.AppLanguage.SYSTEM,
-                    onClick = {
-                        ru.nya.nyeios.ui.language.LanguageTypewriterManager.triggerLanguageChange(context, ru.nya.nyeios.ui.language.AppLanguage.SYSTEM)
-                    }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(NierBorderLight)
-                )
-
-                ThemeItemRow(
-                    title = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_ru_title),
-                        order = 0.52f
-                    ),
-                    subtitle = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_ru_desc),
-                        order = 0.57f
-                    ),
-                    isSelected = currentLang == ru.nya.nyeios.ui.language.AppLanguage.RU,
-                    onClick = {
-                        ru.nya.nyeios.ui.language.LanguageTypewriterManager.triggerLanguageChange(context, ru.nya.nyeios.ui.language.AppLanguage.RU)
-                    }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(NierBorderLight)
-                )
-
-                ThemeItemRow(
-                    title = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_en_title),
-                        order = 0.64f
-                    ),
-                    subtitle = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_en_desc),
-                        order = 0.69f
-                    ),
-                    isSelected = currentLang == ru.nya.nyeios.ui.language.AppLanguage.EN,
-                    onClick = {
-                        ru.nya.nyeios.ui.language.LanguageTypewriterManager.triggerLanguageChange(context, ru.nya.nyeios.ui.language.AppLanguage.EN)
-                    }
-                )
-            }
-        }
-
-        SectionHeader(
-            title = ru.nya.nyeios.ui.language.typewriterText(
-                androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_server_note_title),
-                order = 0.76f
-            )
-        )
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = ru.nya.nyeios.ui.language.typewriterText(
-                        androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.language_server_note_desc),
-                        order = 0.84f
-                    ),
-                    color = NierDim,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    fontFamily = ShareTechMonoFamily
                 )
             }
         }

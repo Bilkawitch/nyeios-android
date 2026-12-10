@@ -27,15 +27,7 @@ import ru.nya.nyeios.data.update.UpdateRepository
 
 import ru.nya.nyeios.R
 
-enum class SettingsSubtab(val titleResId: Int) {
-    GENERAL(R.string.settings_tab_general),
-    THEME(R.string.settings_tab_theme),
-    VERSION(R.string.settings_tab_version),
-    LANGUAGE(R.string.settings_tab_language)
-}
-
 data class SettingsUiState(
-    val currentSubtab: SettingsSubtab = SettingsSubtab.GENERAL,
     val pingResult: PingResult = PingResult.Idle,
     val lastGetInfo: EiosLastGetInfo = EiosLastGetInfo(null, null, null),
     val githubRateLimit: GithubRateLimitState = GithubRateLimitState(null, null, false),
@@ -119,22 +111,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         refreshDiagnostics()
     }
 
-    fun selectSubtab(subtab: SettingsSubtab) {
-        _uiState.update { it.copy(currentSubtab = subtab) }
-        when (subtab) {
-            SettingsSubtab.GENERAL -> refreshLocalNetworkInfo()
-            SettingsSubtab.VERSION -> {
-                val rateLimit = updateRepository.getSavedRateLimit()
-                val ver = AppVersionProvider.getVersionName(getApplication())
-                _uiState.update {
-                    it.copy(
-                        githubRateLimit = rateLimit,
-                        currentVersion = ver
-                    )
-                }
-            }
-            SettingsSubtab.THEME -> Unit
-            SettingsSubtab.LANGUAGE -> Unit
+    /** Обновить сводку версии/рейт-лимита при открытии экрана «Версия». */
+    fun refreshVersionInfo() {
+        val rateLimit = updateRepository.getSavedRateLimit()
+        val ver = AppVersionProvider.getVersionName(getApplication())
+        _uiState.update {
+            it.copy(
+                githubRateLimit = rateLimit,
+                currentVersion = ver
+            )
         }
     }
 

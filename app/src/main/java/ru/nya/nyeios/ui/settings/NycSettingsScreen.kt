@@ -124,8 +124,9 @@ fun NycSettingsScreen(
     Column(modifier = modifier.fillMaxSize()) {
         if (route != null) {
             NycSettingsDestinationHeader(route = route, onBack = onBackToMenu)
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                when (route) {
+        }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                when (route ?: SettingsRoute.MAIN) {
                     SettingsRoute.MAIN -> {
                         NycGeneralContent(
                             uiState = uiState,
@@ -135,10 +136,10 @@ fun NycSettingsScreen(
                             onCheckEndpoints = { viewModel.checkEndpoints() },
                             onCheckViaServer = { viewModel.checkViaMonitor() },
                             onReplayOnboarding = onReplayOnboarding,
-                            onOpenTeacherSearch = {}
                         )
                     }
                     SettingsRoute.VERSION -> {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshVersionInfo() }
                         NycVersionContent(
                             uiState = uiState,
                             onCheckForUpdates = { viewModel.checkForUpdates() },
@@ -162,45 +163,6 @@ fun NycSettingsScreen(
                     }
                 }
             }
-        } else {
-            // Временный фолбэк до удаления подтабов (онбординг ставит таб 3 напрямую).
-            NycSubtabBar(
-                currentSubtab = uiState.currentSubtab,
-                onSelectSubtab = { viewModel.selectSubtab(it) }
-            )
-
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                when (uiState.currentSubtab) {
-                    SettingsSubtab.GENERAL -> {
-                        NycGeneralContent(
-                            uiState = uiState,
-                            onMeasurePing = { viewModel.measurePing() },
-                            onRefreshIp = { viewModel.fetchExternalIp() },
-                            onRefreshAll = { viewModel.refreshDiagnostics() },
-                            onCheckEndpoints = { viewModel.checkEndpoints() },
-                            onCheckViaServer = { viewModel.checkViaMonitor() },
-                            onReplayOnboarding = onReplayOnboarding,
-                            onOpenTeacherSearch = {}
-                        )
-                    }
-                    SettingsSubtab.THEME -> {
-                        NycThemeContent()
-                    }
-                    SettingsSubtab.VERSION -> {
-                        NycVersionContent(
-                            uiState = uiState,
-                            onCheckForUpdates = { viewModel.checkForUpdates() },
-                            onDownloadUpdate = { info: UpdateInfo ->
-                                updateViewModel?.downloadApk(info)
-                            }
-                        )
-                    }
-                    SettingsSubtab.LANGUAGE -> {
-                        NycLanguageContent()
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -235,107 +197,6 @@ private fun NycSettingsDestinationHeader(route: SettingsRoute, onBack: () -> Uni
 
 // ---------- Subtab seg ----------
 
-@Composable
-private fun NycSubtabBar(
-    currentSubtab: SettingsSubtab,
-    onSelectSubtab: (SettingsSubtab) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .height(46.dp)
-            .nycWell(13.dp)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        NycSegButton(
-            selected = currentSubtab == SettingsSubtab.GENERAL,
-            icon = Icons.Default.Tune,
-            text = ru.nya.nyeios.ui.language.typewriterText(
-                androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.settings_tab_general),
-                0.15f
-            ),
-            onClick = { onSelectSubtab(SettingsSubtab.GENERAL) }
-        )
-        NycSegButton(
-            selected = currentSubtab == SettingsSubtab.THEME,
-            icon = Icons.Default.Visibility,
-            text = ru.nya.nyeios.ui.language.typewriterText(
-                androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.settings_tab_theme),
-                0.17f
-            ),
-            onClick = { onSelectSubtab(SettingsSubtab.THEME) }
-        )
-        NycSegButton(
-            selected = currentSubtab == SettingsSubtab.VERSION,
-            icon = Icons.Default.Description,
-            text = ru.nya.nyeios.ui.language.typewriterText(
-                androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.settings_tab_version),
-                0.19f
-            ),
-            onClick = { onSelectSubtab(SettingsSubtab.VERSION) }
-        )
-        NycSegButton(
-            selected = currentSubtab == SettingsSubtab.LANGUAGE,
-            icon = Icons.Default.Language,
-            text = ru.nya.nyeios.ui.language.typewriterText(
-                androidx.compose.ui.res.stringResource(ru.nya.nyeios.R.string.settings_tab_language),
-                0.21f
-            ),
-            onClick = { onSelectSubtab(SettingsSubtab.LANGUAGE) }
-        )
-    }
-}
-
-@Composable
-private fun RowScope.NycSegButton(
-    selected: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .height(38.dp)
-            .then(
-                if (selected) {
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFF1A2534), Color(0xFF121B28))
-                            )
-                        )
-                        .border(1.dp, Color(150, 185, 235, alpha = 19), RoundedCornerShape(10.dp))
-                } else Modifier
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) NycCyan else nycFaint,
-                modifier = Modifier.size(12.dp)
-            )
-            Text(
-                text = text,
-                fontFamily = NycMonoFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 1.5.sp,
-                color = if (selected) NycCyan else nycFaint
-            )
-        }
-    }
-}
-
 // ---------- General telemetry ----------
 
 @Composable
@@ -347,7 +208,6 @@ private fun NycGeneralContent(
     onCheckEndpoints: () -> Unit,
     onCheckViaServer: () -> Unit,
     onReplayOnboarding: (() -> Unit)? = null,
-    onOpenTeacherSearch: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -844,27 +704,9 @@ private fun NycGeneralContent(
             }
         }
 
-        NycScoreHistorySettingsSection()
-
-        // Поиск преподавателя: пара/аудитория/маршрут по публичному расписанию всех групп.
-        NycSecHdr(stringResource(R.string.teacher_search_title))
-
-        NycSetCard {
-            Text(
-                text = stringResource(R.string.teacher_search_open_desc),
-                fontFamily = NycSansFamily,
-                fontSize = 10.5.sp,
-                lineHeight = 14.sp,
-                color = nycMuted,
-                modifier = Modifier.padding(bottom = 10.dp)
-            )
-            NycMiniButton(
-                text = stringResource(R.string.teacher_search_open),
-                icon = Icons.Default.Search,
-                enabled = true,
-                onClick = onOpenTeacherSearch
-            )
-        }
+        NycInterfaceSettingsSection()
+        NycListDensitySettingsSection()
+        NycTargetGradeSettingsSection()
 
         Spacer(modifier = Modifier.height(16.dp))
     }
@@ -1683,77 +1525,6 @@ private fun nycMonitorEndpointHost(endpoint: String): String =
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun NycThemeContent() {
-    val context = LocalContext.current
-    val currentTheme = ThemeManager.currentTheme
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
-    ) {
-        // ── 01. ВЫБОР ТЕМЫ ОФОРМЛЕНИЯ ──
-        NycSecHdr(stringResource(R.string.theme_section_title))
-
-        NycSetCard {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                NycThemeOptionRow(
-                    title = stringResource(R.string.theme_regular_title),
-                    subtitle = stringResource(R.string.theme_regular_desc),
-                    isSelected = currentTheme == NierThemeMode.REGULAR,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.REGULAR) }
-                )
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(150, 185, 235, alpha = 15)))
-
-                NycThemeOptionRow(
-                    title = stringResource(R.string.theme_night_title),
-                    subtitle = stringResource(R.string.theme_night_desc),
-                    isSelected = currentTheme == NierThemeMode.NIGHT,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.NIGHT) }
-                )
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(150, 185, 235, alpha = 15)))
-
-                NycThemeOptionRow(
-                    title = stringResource(R.string.theme_black_title),
-                    subtitle = stringResource(R.string.theme_black_desc),
-                    isSelected = currentTheme == NierThemeMode.BLACK,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.BLACK) }
-                )
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(150, 185, 235, alpha = 15)))
-
-                NycThemeOptionRow(
-                    title = stringResource(R.string.theme_retro_title),
-                    subtitle = stringResource(R.string.theme_retro_desc),
-                    isSelected = currentTheme == NierThemeMode.RETRO,
-                    onClick = { applyThemeWithRestart(context, NierThemeMode.RETRO) }
-                )
-            }
-        }
-
-        // ── 02. ОСОБЫЕ ТЕМЫ ОФОРМЛЕНИЯ ──
-        NycSecHdr(stringResource(R.string.theme_special_title))
-
-        NycSetCard {
-            NycThemeOptionRow(
-                title = stringResource(R.string.theme_nyc_title),
-                subtitle = stringResource(R.string.theme_nyc_desc),
-                isSelected = currentTheme == NierThemeMode.NYC_MODERN,
-                onClick = { ThemeManager.setTheme(context, NierThemeMode.NYC_MODERN) }
-            )
-        }
-
-        NycInterfaceSettingsSection()
-        NycListDensitySettingsSection()
-        NycTargetGradeSettingsSection()
-
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
 private fun NycInterfaceSettingsSection() {
     val context = LocalContext.current
     Column(
@@ -2213,112 +1984,6 @@ private fun NycVersionContent(
 
 // ---------------------------------------------------------------------------
 // NyC LANGUAGE TAB
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun NycLanguageContent() {
-    val context = LocalContext.current
-    val currentLang = ru.nya.nyeios.ui.language.LanguageManager.currentLanguage
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
-    ) {
-        NycSecHdr(
-            ru.nya.nyeios.ui.language.typewriterText(
-                stringResource(R.string.language_settings_title),
-                order = 0.30f
-            )
-        )
-
-        NycSetCard {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                NycThemeOptionRow(
-                    title = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_system_title),
-                        order = 0.40f
-                    ),
-                    subtitle = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_system_desc),
-                        order = 0.45f
-                    ),
-                    isSelected = currentLang == ru.nya.nyeios.ui.language.AppLanguage.SYSTEM,
-                    onClick = {
-                        ru.nya.nyeios.ui.language.LanguageTypewriterManager.triggerLanguageChange(context, ru.nya.nyeios.ui.language.AppLanguage.SYSTEM)
-                    }
-                )
-
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(150, 185, 235, alpha = 15)))
-
-                NycThemeOptionRow(
-                    title = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_ru_title),
-                        order = 0.52f
-                    ),
-                    subtitle = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_ru_desc),
-                        order = 0.57f
-                    ),
-                    isSelected = currentLang == ru.nya.nyeios.ui.language.AppLanguage.RU,
-                    onClick = {
-                        ru.nya.nyeios.ui.language.LanguageTypewriterManager.triggerLanguageChange(context, ru.nya.nyeios.ui.language.AppLanguage.RU)
-                    }
-                )
-
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(150, 185, 235, alpha = 15)))
-
-                NycThemeOptionRow(
-                    title = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_en_title),
-                        order = 0.64f
-                    ),
-                    subtitle = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_en_desc),
-                        order = 0.69f
-                    ),
-                    isSelected = currentLang == ru.nya.nyeios.ui.language.AppLanguage.EN,
-                    onClick = {
-                        ru.nya.nyeios.ui.language.LanguageTypewriterManager.triggerLanguageChange(context, ru.nya.nyeios.ui.language.AppLanguage.EN)
-                    }
-                )
-            }
-        }
-
-        NycSecHdr(
-            ru.nya.nyeios.ui.language.typewriterText(
-                stringResource(R.string.language_server_note_title),
-                order = 0.76f
-            )
-        )
-
-        NycSetCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = ru.nya.nyeios.ui.language.typewriterText(
-                        stringResource(R.string.language_server_note_desc),
-                        order = 0.84f
-                    ),
-                    color = nycMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    fontFamily = NycSansFamily
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// NyC OPTION & TOGGLE ROWS
 // ---------------------------------------------------------------------------
 
 @Composable
