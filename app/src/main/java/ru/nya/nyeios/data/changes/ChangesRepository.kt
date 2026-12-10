@@ -30,6 +30,18 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     private val _curriculumChanges = MutableStateFlow(store.loadCurriculumChanges())
     val curriculumChanges: StateFlow<CurriculumChanges> = _curriculumChanges.asStateFlow()
 
+    private val _scheduleVersion = MutableStateFlow(0L)
+
+    /**
+     * Монотонная версия снимков расписания: растёт при каждом [onScheduleFetched].
+     * Потребителям (поиск преподавателя) — сигнал перечитать свои производные данные.
+     */
+    val scheduleVersion: StateFlow<Long> = _scheduleVersion.asStateFlow()
+
+    /** Последние снимки недель как их видел сервер (latest), ключ — `"<start>_<end>"` в dd.MM.yyyy. */
+    fun latestScheduleSnapshots(): Map<String, List<ChangesDiff.LessonSnapshot>> =
+        synchronized(lock) { store.loadScheduleLatest()?.weeks.orEmpty() }
+
     /**
      * Вызывать после КАЖДОЙ успешной сетевой/кэш-загрузки недели расписания.
      * Обновляет latest и diff только пришедшей недели, не затирая другие недели.
@@ -86,6 +98,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
             val updated = ScheduleChanges(weekChanges)
             store.saveScheduleChanges(updated)
             _scheduleChanges.value = updated
+            _scheduleVersion.value += 1
         }
     }
 
