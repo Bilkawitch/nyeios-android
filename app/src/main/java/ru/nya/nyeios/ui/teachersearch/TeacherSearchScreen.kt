@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,7 +58,6 @@ import ru.nya.nyeios.data.model.TeacherDayStatusResolver
 import ru.nya.nyeios.data.model.TeacherLessonOccurrence
 import ru.nya.nyeios.ui.common.localizedStairsName
 import ru.nya.nyeios.ui.floormap.SingleFloorInteractiveView
-import ru.nya.nyeios.ui.notes.common.ThemedDropdownMenu
 import ru.nya.nyeios.ui.notes.reminder.ReminderDialogTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -71,7 +75,10 @@ fun TeacherSearchScreen(
     BackHandler { onBack() }
 
     val state by viewModel.state.collectAsState()
-    var dropdownExpanded by remember { mutableStateOf(false) }
+    // Подсказки — инлайн под полем, только пока поле в фокусе: никакого Popup,
+    // чтобы не красть фокус у клавиатуры и не висеть поверх экрана без неё.
+    var searchFieldFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showFullWarning by rememberSaveable { mutableStateOf(false) }
     val dateFormatter = remember {
@@ -100,18 +107,13 @@ fun TeacherSearchScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = state.query,
-                    onValueChange = { value ->
-                        viewModel.onQueryChange(value)
-                        dropdownExpanded = true
-                    },
+                    onValueChange = { value -> viewModel.onQueryChange(value) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { focus ->
-                            if (focus.isFocused) dropdownExpanded = state.suggestions.isNotEmpty()
-                        },
+                        .onFocusChanged { focus -> searchFieldFocused = focus.isFocused },
                     label = { Text(stringResource(R.string.teacher_search_input_hint)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
@@ -121,34 +123,44 @@ fun TeacherSearchScreen(
                             }
                         }
                     },
-                    singleLine = true
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            focusManager.clearFocus()
+                            viewModel.search()
+                        }
+                    )
                 )
-                ThemedDropdownMenu(
-                    expanded = dropdownExpanded && state.suggestions.isNotEmpty(),
-                    onDismissRequest = { dropdownExpanded = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxWidth = 1000.dp,
-                    alignEnd = false
-                ) {
-                    if (state.query.isBlank()) {
-                        Text(
-                            text = stringResource(R.string.teacher_search_pinned_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                    state.suggestions.forEach { suggestion ->
-                        Text(
-                            text = suggestion.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
+                if (searchFieldFocused && state.suggestions.isNotEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    dropdownExpanded = false
-                                    viewModel.onSuggestionSelected(suggestion)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 4.dp)
+                        ) {
+                            if (state.query.isBlank()) {
+                                Text(
+                                    text = stringResource(R.string.teacher_search_pinned_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                            state.suggestions.forEach { suggestion ->
+                                Text(
+                                    text = suggestion.displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            viewModel.onSuggestionSelected(suggestion)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
