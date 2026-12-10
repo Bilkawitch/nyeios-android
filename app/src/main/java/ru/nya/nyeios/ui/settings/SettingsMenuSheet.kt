@@ -165,7 +165,12 @@ fun SettingsMenuSheet(
                 val itemHeight = if (isNycModern) 62.dp else 56.dp
                 val menuHeight = 52.dp + itemHeight * 6
                 val menuTop = (maxHeight - menuHeight).coerceAtLeast(0.dp)
-                val topPad = (menuTop + 40.dp + itemHeight * index - 20.dp).coerceAtLeast(8.dp)
+                val topPad = if (kind == "SCORE") {
+                    // Панель истории выше пункта меню, чтобы обе кнопки были над нижним баром.
+                    (menuTop + 40.dp + itemHeight * index + itemHeight - 190.dp).coerceAtLeast(8.dp)
+                } else {
+                    (menuTop + 40.dp + itemHeight * index - 20.dp).coerceAtLeast(8.dp)
+                }
                 Box(
                     modifier = Modifier
                         .padding(start = 8.dp, top = topPad)
