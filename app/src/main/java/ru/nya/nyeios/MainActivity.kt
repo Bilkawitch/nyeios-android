@@ -235,12 +235,22 @@ class MainActivity : ComponentActivity() {
                     // напрямую тапом по кнопке — вместо этого выезжает меню пунктов.
                     var settingsMenuOpen by rememberSaveable { mutableStateOf(false) }
                     var settingsRouteName by rememberSaveable { mutableStateOf<String?>(null) }
+                    var tabBeforeSettings by rememberSaveable { mutableIntStateOf(0) }
                     val settingsRoute = settingsRouteName?.let {
                         runCatching { SettingsRoute.valueOf(it) }.getOrNull()
                     }
                     val visualTab = if (settingsMenuOpen || settingsRoute != null) 3 else currentTab
+                    fun restoreTabBeforeSettings() {
+                        if (tabBeforeSettings != 3) currentTab = tabBeforeSettings
+                    }
+                    fun closeSettingsSheet() {
+                        settingsMenuOpen = false
+                        settingsRouteName = null
+                        restoreTabBeforeSettings()
+                    }
                     fun selectBottomTab(index: Int) {
                         if (index == 3) {
+                            if (currentTab != 3) tabBeforeSettings = currentTab
                             settingsMenuOpen = true
                         } else {
                             settingsMenuOpen = false
@@ -1077,6 +1087,7 @@ class MainActivity : ComponentActivity() {
                                                 route = settingsRoute,
                                                 onBackToMenu = {
                                                     settingsRouteName = null
+                                                    restoreTabBeforeSettings()
                                                     settingsMenuOpen = true
                                                 }
                                             )
@@ -1091,6 +1102,7 @@ class MainActivity : ComponentActivity() {
                                                 route = settingsRoute,
                                                 onBackToMenu = {
                                                     settingsRouteName = null
+                                                    restoreTabBeforeSettings()
                                                     settingsMenuOpen = true
                                                 }
                                             )
@@ -1120,7 +1132,7 @@ class MainActivity : ComponentActivity() {
                             // Шторка настроек поверх текущего контента (таб не меняется).
                             if (settingsMenuOpen && settingsRoute == null) {
                                 SettingsMenuSheet(
-                                    onDismiss = { settingsMenuOpen = false },
+                                    onDismiss = { closeSettingsSheet() },
                                     onOpenRoute = { route ->
                                         settingsRouteName = route.name
                                         settingsMenuOpen = false
@@ -1131,6 +1143,7 @@ class MainActivity : ComponentActivity() {
                             // Назад из экрана назначения настроек — обратно в шторку-меню.
                             androidx.activity.compose.BackHandler(enabled = settingsRoute != null) {
                                 settingsRouteName = null
+                                restoreTabBeforeSettings()
                                 settingsMenuOpen = true
                             }
 

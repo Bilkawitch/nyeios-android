@@ -122,7 +122,7 @@ fun NycSettingsScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (route != null) {
+        if (route != null && route != SettingsRoute.TEACHER_SEARCH) {
             NycSettingsDestinationHeader(route = route, onBack = onBackToMenu)
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -148,16 +148,6 @@ fun NycSettingsScreen(
                             }
                         )
                     }
-                    SettingsRoute.SCORE_HISTORY -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 4.dp)
-                        ) {
-                            NycScoreHistorySettingsSection()
-                        }
-                    }
                     SettingsRoute.TEACHER_SEARCH -> {
                         ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = onBackToMenu)
                     }
@@ -171,7 +161,6 @@ private fun NycSettingsDestinationHeader(route: SettingsRoute, onBack: () -> Uni
     val titleRes = when (route) {
         SettingsRoute.MAIN -> R.string.settings_menu_main
         SettingsRoute.VERSION -> R.string.settings_menu_version
-        SettingsRoute.SCORE_HISTORY -> R.string.settings_menu_score_history
         SettingsRoute.TEACHER_SEARCH -> R.string.teacher_search_title
     }
     Row(
@@ -709,62 +698,6 @@ private fun NycGeneralContent(
         NycTargetGradeSettingsSection()
 
         Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun NycScoreHistorySettingsSection() {
-    // Экспорт/импорт истории баллов (SAF): общий helper, локальный статус для inline-строки.
-    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
-    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // История баллов: экспорт/импорт JSON через SAF.
-        NycSecHdr(stringResource(R.string.settings_history_title))
-
-        NycSetCard {
-            Text(
-                text = stringResource(R.string.settings_history_desc),
-                fontFamily = NycSansFamily,
-                fontSize = 10.5.sp,
-                lineHeight = 14.sp,
-                color = nycMuted
-            )
-
-            Row(
-                modifier = Modifier.padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                NycMiniButton(
-                    text = stringResource(R.string.settings_history_export),
-                    icon = Icons.Default.Download,
-                    enabled = !historyTransfer.isBusy,
-                    onClick = historyTransfer.export
-                )
-                NycMiniButton(
-                    text = stringResource(R.string.settings_history_import),
-                    icon = Icons.Default.Upload,
-                    enabled = !historyTransfer.isBusy,
-                    onClick = historyTransfer.import
-                )
-            }
-
-            val statusResult = historyStatus
-            if (statusResult != null) {
-                val statusText = transferResultText(statusResult)
-                if (statusText != null) {
-                    Text(
-                        text = statusText,
-                        modifier = Modifier.padding(top = 8.dp),
-                        fontFamily = NycSansFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 9.5.sp,
-                        lineHeight = 13.sp,
-                        color = if (statusResult.isFailure) nycHistoryError else nycGreen
-                    )
-                }
-            }
-        }
     }
 }
 

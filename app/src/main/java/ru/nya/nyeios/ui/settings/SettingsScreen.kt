@@ -116,7 +116,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(NierBg)
     ) {
-        if (route != null) {
+        if (route != null && route != SettingsRoute.TEACHER_SEARCH) {
             LegacySettingsDestinationHeader(route = route, onBack = onBackToMenu)
         }
         Box(
@@ -146,16 +146,6 @@ fun SettingsScreen(
                             }
                         )
                     }
-                    SettingsRoute.SCORE_HISTORY -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            ScoreHistorySettingsSection()
-                        }
-                    }
                     SettingsRoute.TEACHER_SEARCH -> {
                         ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = onBackToMenu)
                     }
@@ -169,7 +159,6 @@ private fun LegacySettingsDestinationHeader(route: SettingsRoute, onBack: () -> 
     val titleRes = when (route) {
         SettingsRoute.MAIN -> R.string.settings_menu_main
         SettingsRoute.VERSION -> R.string.settings_menu_version
-        SettingsRoute.SCORE_HISTORY -> R.string.settings_menu_score_history
         SettingsRoute.TEACHER_SEARCH -> R.string.teacher_search_title
     }
     Row(
@@ -602,64 +591,6 @@ private fun GeneralSettingsContent(
         TargetGradeSettingsSection()
 
         Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
-internal fun ScoreHistorySettingsSection() {
-    // Экспорт/импорт истории баллов (SAF). Статус живёт здесь, чтобы пережить пересоздание
-    // внутренних блоков карточки, и сбрасывается только новым результатом.
-    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
-    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // ── 04. ИСТОРИЯ БАЛЛОВ: ЭКСПОРТ / ИМПОРТ ─────────────────────────
-        SectionHeader(title = stringResource(R.string.settings_history_title))
-
-        NierCard {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_history_desc),
-                    color = NierDim,
-                    fontSize = 11.sp,
-                    fontFamily = ShareTechMonoFamily
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NieROutlineButton(
-                        text = stringResource(R.string.settings_history_export),
-                        enabled = !historyTransfer.isBusy,
-                        color = NierBlue,
-                        onClick = historyTransfer.export
-                    )
-                    NieROutlineButton(
-                        text = stringResource(R.string.settings_history_import),
-                        enabled = !historyTransfer.isBusy,
-                        color = NierBlue,
-                        onClick = historyTransfer.import
-                    )
-                }
-
-                val statusResult = historyStatus
-                if (statusResult != null) {
-                    val statusText = transferResultText(statusResult)
-                    if (statusText != null) {
-                        Text(
-                            text = statusText,
-                            color = if (statusResult.isFailure) NierRed else NierGreen,
-                            fontSize = 10.sp,
-                            fontFamily = ShareTechMonoFamily
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

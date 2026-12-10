@@ -7,6 +7,5 @@ package ru.nya.nyeios.ui.settings
 enum class SettingsRoute {
     MAIN,
     VERSION,
-    SCORE_HISTORY,
     TEACHER_SEARCH
 }

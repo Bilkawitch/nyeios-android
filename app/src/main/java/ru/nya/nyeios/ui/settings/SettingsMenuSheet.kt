@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
@@ -62,6 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.nya.nyeios.R
 import ru.nya.nyeios.data.update.AppVersionProvider
+import ru.nya.nyeios.ui.history.TransferResult
+import ru.nya.nyeios.ui.history.isFailure
+import ru.nya.nyeios.ui.history.rememberScoreHistoryTransfer
+import ru.nya.nyeios.ui.history.transferResultText
 import ru.nya.nyeios.ui.language.AppLanguage
 import ru.nya.nyeios.ui.language.LanguageManager
 import ru.nya.nyeios.ui.language.LanguageTypewriterManager
@@ -108,7 +114,7 @@ fun SettingsMenuSheet(
         when (action) {
             SettingsMenuAction.MAIN -> onOpenRoute(SettingsRoute.MAIN)
             SettingsMenuAction.VERSION -> onOpenRoute(SettingsRoute.VERSION)
-            SettingsMenuAction.SCORE_HISTORY -> onOpenRoute(SettingsRoute.SCORE_HISTORY)
+            SettingsMenuAction.SCORE_HISTORY -> panel = "SCORE"
             SettingsMenuAction.TEACHER_SEARCH -> onOpenRoute(SettingsRoute.TEACHER_SEARCH)
             SettingsMenuAction.THEME -> panel = "THEME"
             SettingsMenuAction.LANGUAGE -> panel = "LANGUAGE"
@@ -151,7 +157,11 @@ fun SettingsMenuSheet(
             )
         ) {
             panel?.let { kind ->
-                val index = if (kind == "THEME") 1 else 2
+                val index = when (kind) {
+                    "THEME" -> 1
+                    "LANGUAGE" -> 2
+                    else -> 4
+                }
                 val itemHeight = if (isNycModern) 62.dp else 56.dp
                 val menuHeight = 52.dp + itemHeight * 6
                 val menuTop = (maxHeight - menuHeight).coerceAtLeast(0.dp)
@@ -239,7 +249,8 @@ private fun NycSettingsMenuPanel(
             ) {
                 SettingsMenuAction.entries.forEachIndexed { index, action ->
                     val isPanelItem = (action == SettingsMenuAction.THEME && panel == "THEME") ||
-                        (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE")
+                        (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE") ||
+                        (action == SettingsMenuAction.SCORE_HISTORY && panel == "SCORE")
                     Box {
                         if (isPanelItem) {
                             Box(
@@ -340,7 +351,8 @@ private fun LegacySettingsMenuPanel(
             ) {
                 SettingsMenuAction.entries.forEach { action ->
                     val isPanelItem = (action == SettingsMenuAction.THEME && panel == "THEME") ||
-                        (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE")
+                        (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE") ||
+                        (action == SettingsMenuAction.SCORE_HISTORY && panel == "SCORE")
                     Box {
                         if (isPanelItem) {
                             Box(
@@ -411,11 +423,13 @@ private fun LegacySettingsMenuPanel(
 private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val modern = isNycModern
-    val title = if (kind == "THEME") {
-        stringResource(R.string.settings_menu_panel_theme)
-    } else {
-        stringResource(R.string.settings_menu_panel_language)
+    val title = when (kind) {
+        "THEME" -> stringResource(R.string.settings_menu_panel_theme)
+        "SCORE" -> stringResource(R.string.settings_menu_score_history)
+        else -> stringResource(R.string.settings_menu_panel_language)
     }
+    var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
+    val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
     val shape = if (modern) RoundedCornerShape(16.dp) else appRectShape()
 
     Column(
@@ -446,7 +460,40 @@ private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
                     .background(if (modern) Color(150, 185, 235, alpha = 22) else NierBorderLight)
             )
         }
-        if (kind == "THEME") {
+        if (kind == "SCORE") {
+            Text(
+                text = stringResource(R.string.settings_history_desc),
+                color = if (modern) Color(0xFF8794A7) else NierDark.copy(alpha = 0.7f),
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp
+            )
+            ScoreActionRow(
+                icon = Icons.Filled.Download,
+                label = stringResource(R.string.settings_history_export),
+                enabled = !historyTransfer.isBusy,
+                modern = modern,
+                onClick = historyTransfer.export
+            )
+            ScoreActionRow(
+                icon = Icons.Filled.Upload,
+                label = stringResource(R.string.settings_history_import),
+                enabled = !historyTransfer.isBusy,
+                modern = modern,
+                onClick = historyTransfer.import
+            )
+            val statusResult = historyStatus
+            if (statusResult != null) {
+                val statusText = transferResultText(statusResult)
+                if (statusText != null) {
+                    Text(
+                        text = statusText,
+                        color = if (statusResult.isFailure) Color(0xFFF26D6D) else if (modern) NycCyan else NierBlue,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        } else if (kind == "THEME") {
             val currentTheme = ThemeManager.currentTheme
             NierThemeMode.entries.forEach { mode ->
                 OptionRadioRow(
@@ -537,6 +584,48 @@ private fun OptionRadioRow(
             lineHeight = 16.sp,
             maxLines = 1,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(start = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun ScoreActionRow(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    modern: Boolean,
+    onClick: () -> Unit
+) {
+    val accent = if (modern) NycCyan else NierBlue
+    val shape = if (modern) RoundedCornerShape(12.dp) else appRectShape()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(
+                width = 1.dp,
+                color = if (modern) Color(150, 185, 235, alpha = 26) else NierDark.copy(alpha = 0.65f),
+                shape = shape
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled) accent else if (modern) Color(0xFF5B6A7E) else NierDark.copy(alpha = 0.4f),
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = label,
+            color = if (enabled) (if (modern) Color(0xFFDBE4F0) else NierDark)
+            else if (modern) Color(0xFF5B6A7E) else NierDark.copy(alpha = 0.4f),
+            fontSize = 13.5.sp,
+            lineHeight = 16.sp,
+            maxLines = 1,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 12.dp)
         )
     }
