@@ -1668,6 +1668,21 @@ private fun NycThemeContent() {
             )
         }
 
+        NycInterfaceSettingsSection()
+        NycListDensitySettingsSection()
+        NycTargetGradeSettingsSection()
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun NycInterfaceSettingsSection() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
         // ── 03. ИНТЕРФЕЙС ──
         NycSecHdr(stringResource(R.string.theme_ui_section_title))
 
@@ -1706,6 +1721,16 @@ private fun NycThemeContent() {
             }
         }
 
+    }
+}
+
+@Composable
+private fun NycListDensitySettingsSection() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
         // ── 04. ПЛОТНОСТЬ СПИСКОВ ──
         NycSecHdr(stringResource(R.string.theme_density_section_title))
 
@@ -1755,6 +1780,16 @@ private fun NycThemeContent() {
             }
         }
 
+    }
+}
+
+@Composable
+private fun NycTargetGradeSettingsSection() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
         // ── 05. ЦЕЛЕВАЯ ОЦЕНКА ──
         NycSecHdr(stringResource(R.string.settings_target_grade_section_title))
 

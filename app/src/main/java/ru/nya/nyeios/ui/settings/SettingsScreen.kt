@@ -797,6 +797,21 @@ internal fun ThemeSettingsContent() {
             }
         }
 
+        InterfaceSettingsSection()
+        ListDensitySettingsSection()
+        TargetGradeSettingsSection()
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+internal fun InterfaceSettingsSection() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         // ── 03. ИНТЕРФЕЙС ─────────────────────────────────────────────────
         SectionHeader(title = stringResource(R.string.theme_ui_section_title))
 
@@ -838,6 +853,16 @@ internal fun ThemeSettingsContent() {
             }
         }
 
+    }
+}
+
+@Composable
+internal fun ListDensitySettingsSection() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         // ── 04. ПЛОТНОСТЬ СПИСКОВ ─────────────────────────────────────────
         SectionHeader(title = stringResource(R.string.theme_density_section_title))
 
@@ -881,6 +906,16 @@ internal fun ThemeSettingsContent() {
             }
         }
 
+    }
+}
+
+@Composable
+internal fun TargetGradeSettingsSection() {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         // ── 05. ЦЕЛЕВАЯ ОЦЕНКА ──────────────────────────────────────────
         SectionHeader(title = stringResource(R.string.settings_target_grade_section_title))
 
