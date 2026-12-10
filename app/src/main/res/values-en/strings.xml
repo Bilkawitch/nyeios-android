@@ -746,4 +746,45 @@
     <string name="settings_history_export_failed">Could not export score history</string>
     <string name="settings_history_import_failed">Could not import score history</string>
     <string name="settings_history_empty">History is empty, nothing to export</string>
+
+    <!-- Teacher search -->
+    <string name="teacher_search_title">Teacher search</string>
+    <string name="teacher_search_open">Find a teacher</string>
+    <string name="teacher_search_open_desc">Where the teacher is now: lesson, room and route on the map — across all groups.</string>
+    <string name="teacher_search_input_hint">Teacher surname</string>
+    <string name="teacher_search_pinned_title">Your teachers</string>
+    <string name="teacher_search_empty_pinned">Load your group schedule — teachers will appear here</string>
+    <string name="teacher_search_date_label">Day</string>
+    <string name="teacher_search_week_fmt">Week %1$s — %2$s</string>
+    <string name="teacher_search_find">Find</string>
+    <string name="teacher_search_refresh">Refresh week</string>
+    <string name="teacher_search_stop">Stop</string>
+    <string name="teacher_search_progress_fmt">Groups checked: %1$d of %2$d</string>
+    <string name="teacher_search_found_fmt">Lessons found: %1$d</string>
+    <string name="teacher_search_no_results">No lessons for this teacher on this day</string>
+    <string name="teacher_search_not_searched">Pick a teacher and a day, then tap Find</string>
+    <string name="teacher_search_status_now_fmt">Now teaching: %1$s, room %2$s</string>
+    <string name="teacher_search_status_now_no_room_fmt">Now teaching: %1$s</string>
+    <string name="teacher_search_break_fmt">Break. Last lesson was in room %1$s, next one is in room %2$s</string>
+    <string name="teacher_search_break_no_room_fmt">Break. The last lesson has ended, next one is %1$s</string>
+    <string name="teacher_search_before_first_fmt">Not started yet: next lesson is %1$s, room %2$s</string>
+    <string name="teacher_search_before_first_no_room_fmt">Not started yet: next lesson is %1$s</string>
+    <string name="teacher_search_after_last">Today\'s lessons have ended</string>
+    <string name="teacher_search_no_lessons_today">The teacher has no lessons today</string>
+    <string name="teacher_search_unknown_time">Lesson times could not be determined</string>
+    <string name="teacher_search_source_eios">your group · EIOS</string>
+    <string name="teacher_search_source_public">public site gukolomna.ru</string>
+    <string name="teacher_search_groups_fmt">Groups: %1$s</string>
+    <string name="teacher_search_room_fmt">Room: %1$s</string>
+    <string name="teacher_search_room_not_on_map_fmt">Room %1$s is not on the map (main building floors 3–4 only)</string>
+    <string name="teacher_search_floor_step_from_fmt">Floor %1$d — from the room to the stairs (%2$s)</string>
+    <string name="teacher_search_floor_step_to_fmt">Floor %1$d — from the stairs (%2$s) to the room</string>
+    <string name="teacher_search_map_title">Map</string>
+    <string name="teacher_search_full_check">Full week check</string>
+    <string name="teacher_search_full_title">Full week check</string>
+    <string name="teacher_search_full_warning">A full week check takes a lot of time, loads the university server and usually makes no sense: regular search already stops as soon as it finds the teacher\'s lessons for the selected day.\n\nContinue with a full check of all groups?</string>
+    <string name="teacher_search_stopped_early_fmt">Search stopped after lessons were found (groups checked: %1$d of %2$d). For the full week picture use the Full week check button.</string>
+    <string name="teacher_search_own_faculties_empty_warning">No lessons in your own faculties — you may continue searching, but a result is unlikely.</string>
+    <string name="teacher_search_continue">Continue search</string>
+    <string name="teacher_search_error_network">Could not load group schedules. Please try again.</string>
 </resources>

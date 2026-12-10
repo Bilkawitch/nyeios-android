@@ -555,7 +555,7 @@ private fun reminderDialogTokens(): ReminderDialogTokens {
  * и TimePicker автоматически попадают в палитру активного семейства.
  */
 @Composable
-private fun ReminderDialogTheme(content: @Composable () -> Unit) {
+internal fun ReminderDialogTheme(content: @Composable () -> Unit) {
     val isModern = isNycModern
     val colorScheme = if (isModern) {
         darkColorScheme(

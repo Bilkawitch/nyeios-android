@@ -92,6 +92,19 @@ class PublicScheduleParserTest {
     }
 
     @Test
+    fun parsesTeacherTypeAndSubgroupFromLessonCell() {
+        val lessons = PublicScheduleParser.parseWeek(weekHtml)
+        assertNotNull(lessons)
+        assertEquals("Онищенко Юлия Юрьевна", lessons!![0].teacherOrEmpty)
+        assertEquals("Лекц", lessons[0].typeOrEmpty)
+        assertEquals("", lessons[0].subgroupOrEmpty)
+
+        assertEquals("подгруппа 1", lessons[1].subgroupOrEmpty)
+        assertEquals("Чернякова Юлия Сергеевна", lessons[1].teacherOrEmpty)
+        assertEquals("Прак", lessons[1].typeOrEmpty)
+    }
+
+    @Test
     fun returnsNullWhenScheduleTableIsMissing() {
         // Период не входит в опубликованный список недель — таблицы нет, это не пустая неделя.
         assertNull(PublicScheduleParser.parseWeek("<html><body>Форма без расписания</body></html>"))

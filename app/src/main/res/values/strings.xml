@@ -754,4 +754,45 @@
     <string name="settings_history_export_failed">Не удалось экспортировать историю</string>
     <string name="settings_history_import_failed">Не удалось импортировать историю</string>
     <string name="settings_history_empty">История пуста — нечего экспортировать</string>
+
+    <!-- Teacher search -->
+    <string name="teacher_search_title">Поиск преподавателя</string>
+    <string name="teacher_search_open">Найти преподавателя</string>
+    <string name="teacher_search_open_desc">Где преподаватель сейчас: пара, аудитория и маршрут по карте — по всем группам.</string>
+    <string name="teacher_search_input_hint">Фамилия преподавателя</string>
+    <string name="teacher_search_pinned_title">Ваши преподаватели</string>
+    <string name="teacher_search_empty_pinned">Загрузите расписание своей группы — преподаватели появятся здесь</string>
+    <string name="teacher_search_date_label">День</string>
+    <string name="teacher_search_week_fmt">Неделя %1$s — %2$s</string>
+    <string name="teacher_search_find">Найти</string>
+    <string name="teacher_search_refresh">Обновить неделю</string>
+    <string name="teacher_search_stop">Стоп</string>
+    <string name="teacher_search_progress_fmt">Проверено групп: %1$d из %2$d</string>
+    <string name="teacher_search_found_fmt">Найдено пар: %1$d</string>
+    <string name="teacher_search_no_results">На этот день пар преподавателя не найдено</string>
+    <string name="teacher_search_not_searched">Выберите преподавателя и день, затем нажмите «Найти»</string>
+    <string name="teacher_search_status_now_fmt">Сейчас идёт: %1$s, ауд. %2$s</string>
+    <string name="teacher_search_status_now_no_room_fmt">Сейчас идёт: %1$s</string>
+    <string name="teacher_search_break_fmt">Перемена. Последняя пара была в %1$s, следующая в %2$s</string>
+    <string name="teacher_search_break_no_room_fmt">Перемена. Последняя пара закончилась, следующая — %1$s</string>
+    <string name="teacher_search_before_first_fmt">До начала: следующая пара — %1$s, ауд. %2$s</string>
+    <string name="teacher_search_before_first_no_room_fmt">До начала: следующая пара — %1$s</string>
+    <string name="teacher_search_after_last">Пары на сегодня закончились</string>
+    <string name="teacher_search_no_lessons_today">Сегодня у преподавателя нет пар</string>
+    <string name="teacher_search_unknown_time">Время пар не удалось определить</string>
+    <string name="teacher_search_source_eios">своя группа · ЭИОС</string>
+    <string name="teacher_search_source_public">публичный сайт gukolomna.ru</string>
+    <string name="teacher_search_groups_fmt">Группы: %1$s</string>
+    <string name="teacher_search_room_fmt">Аудитория: %1$s</string>
+    <string name="teacher_search_room_not_on_map_fmt">Аудитории %1$s нет на карте (доступны этажи 3–4 главного корпуса)</string>
+    <string name="teacher_search_floor_step_from_fmt">Этаж %1$d — от аудитории до лестницы (%2$s)</string>
+    <string name="teacher_search_floor_step_to_fmt">Этаж %1$d — от лестницы (%2$s) до аудитории</string>
+    <string name="teacher_search_map_title">Карта</string>
+    <string name="teacher_search_full_check">Полная проверка недели</string>
+    <string name="teacher_search_full_title">Полная проверка недели</string>
+    <string name="teacher_search_full_warning">Полная проверка недели занимает много времени, нагружает сервер вуза и обычно не имеет смысла: обычный поиск и так останавливается, как только находит пары преподавателя на выбранный день.\n\nПродолжить полную проверку всех групп?</string>
+    <string name="teacher_search_stopped_early_fmt">Поиск остановлен после нахождения пар (проверено групп: %1$d из %2$d). Полная картина недели — кнопкой «Полная проверка недели».</string>
+    <string name="teacher_search_own_faculties_empty_warning">В своих факультетах пар нет, вы можете продолжить поиск но вероятность результата мала.</string>
+    <string name="teacher_search_continue">Продолжить поиск</string>
+    <string name="teacher_search_error_network">Не удалось загрузить расписание групп. Попробуйте ещё раз.</string>
 </resources>

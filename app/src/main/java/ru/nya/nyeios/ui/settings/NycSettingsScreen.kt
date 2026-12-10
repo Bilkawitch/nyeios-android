@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
@@ -115,15 +116,21 @@ fun NycSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var teacherSearchOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         NycSubtabBar(
             currentSubtab = uiState.currentSubtab,
-            onSelectSubtab = { viewModel.selectSubtab(it) }
+            onSelectSubtab = {
+                teacherSearchOpen = false
+                viewModel.selectSubtab(it)
+            }
         )
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            when (uiState.currentSubtab) {
+            if (teacherSearchOpen) {
+                ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = { teacherSearchOpen = false })
+            } else when (uiState.currentSubtab) {
                 SettingsSubtab.GENERAL -> {
                     NycGeneralContent(
                         uiState = uiState,
@@ -132,7 +139,8 @@ fun NycSettingsScreen(
                         onRefreshAll = { viewModel.refreshDiagnostics() },
                         onCheckEndpoints = { viewModel.checkEndpoints() },
                         onCheckViaServer = { viewModel.checkViaMonitor() },
-                        onReplayOnboarding = onReplayOnboarding
+                        onReplayOnboarding = onReplayOnboarding,
+                        onOpenTeacherSearch = { teacherSearchOpen = true }
                     )
                 }
                 SettingsSubtab.THEME -> {
@@ -268,7 +276,8 @@ private fun NycGeneralContent(
     onRefreshAll: () -> Unit,
     onCheckEndpoints: () -> Unit,
     onCheckViaServer: () -> Unit,
-    onReplayOnboarding: (() -> Unit)? = null
+    onReplayOnboarding: (() -> Unit)? = null,
+    onOpenTeacherSearch: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -814,6 +823,26 @@ private fun NycGeneralContent(
                     )
                 }
             }
+        }
+
+        // Поиск преподавателя: пара/аудитория/маршрут по публичному расписанию всех групп.
+        NycSecHdr(stringResource(R.string.teacher_search_title))
+
+        NycSetCard {
+            Text(
+                text = stringResource(R.string.teacher_search_open_desc),
+                fontFamily = NycSansFamily,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                color = nycMuted,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+            NycMiniButton(
+                text = stringResource(R.string.teacher_search_open),
+                icon = Icons.Default.Search,
+                enabled = true,
+                onClick = onOpenTeacherSearch
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))

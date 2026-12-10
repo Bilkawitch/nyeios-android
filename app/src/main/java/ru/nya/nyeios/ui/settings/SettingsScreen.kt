@@ -106,6 +106,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var teacherSearchOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -115,7 +116,10 @@ fun SettingsScreen(
         // Subtabs Selector (ОБЩЕЕ / ТЕМА / ВЕРСИЯ)
         SettingsSubtabBar(
             currentSubtab = uiState.currentSubtab,
-            onSelectSubtab = { viewModel.selectSubtab(it) }
+            onSelectSubtab = {
+                teacherSearchOpen = false
+                viewModel.selectSubtab(it)
+            }
         )
 
         NierDotRow()
@@ -126,7 +130,9 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            when (uiState.currentSubtab) {
+            if (teacherSearchOpen) {
+                ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = { teacherSearchOpen = false })
+            } else when (uiState.currentSubtab) {
                 SettingsSubtab.GENERAL -> {
                     GeneralSettingsContent(
                         uiState = uiState,
@@ -135,7 +141,8 @@ fun SettingsScreen(
                         onRefreshAll = { viewModel.refreshDiagnostics() },
                         onCheckEndpoints = { viewModel.checkEndpoints() },
                         onCheckViaServer = { viewModel.checkViaMonitor() },
-                        onReplayOnboarding = onReplayOnboarding
+                        onReplayOnboarding = onReplayOnboarding,
+                        onOpenTeacherSearch = { teacherSearchOpen = true }
                     )
                 }
                 SettingsSubtab.THEME -> {
@@ -225,7 +232,8 @@ private fun GeneralSettingsContent(
     onRefreshAll: () -> Unit,
     onCheckEndpoints: () -> Unit,
     onCheckViaServer: () -> Unit,
-    onReplayOnboarding: (() -> Unit)? = null
+    onReplayOnboarding: (() -> Unit)? = null,
+    onOpenTeacherSearch: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -666,6 +674,28 @@ private fun GeneralSettingsContent(
                         )
                     }
                 }
+            }
+        }
+
+        // ── 05. ПОИСК ПРЕПОДАВАТЕЛЯ ─────────────────────────────────────
+        SectionHeader(title = stringResource(R.string.teacher_search_title))
+
+        NierCard {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.teacher_search_open_desc),
+                    color = NierDim,
+                    fontSize = 11.sp,
+                    fontFamily = ShareTechMonoFamily
+                )
+                NieROutlineButton(
+                    text = stringResource(R.string.teacher_search_open),
+                    color = NierBlue,
+                    onClick = onOpenTeacherSearch
+                )
             }
         }
 
