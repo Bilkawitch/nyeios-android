@@ -18,9 +18,43 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.4.5",
+                releaseDate = "10.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("БРС", "GRADES"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Добавил «целевой балл» в БРС. Зачёты — от 51 балла, предметы с оценкой и экзамены — 51 или 68; настраивается в Настройки → Главная → «Целевая оценка» (по умолчанию цель «4» — 68 баллов).",
+                                "Added a “target score” to Grades. Pass/fail credits start at 51 points, graded subjects and exams are 51 or 68; configured in Settings → Main → “Target grade” (the default goal “4” means 68 points)."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Добавил функцию «Поиск преподавателя»: приложение парсит расписание всех групп и ищет, где и когда — сегодня или в выбранный день — пары у нужного преподавателя, с аудиторией и маршрутом на карте этажа.",
+                                "Added Teacher Search: the app parses every group's schedule and finds where and when — today or on a chosen day — the teacher you need has lessons, with the room and a route on the floor map."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("НАСТРОЙКИ", "SETTINGS"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Обилие кнопок вынудило поменять интерфейс настроек: теперь по кнопке «Настройки» снизу выезжает список пунктов, тема и язык выбираются панелью слева, а история баллов и поиск преподавателя — там же.",
+                                "The abundance of buttons forced a settings redesign: tapping “Settings” now slides up a list of items at the bottom, Theme and Language open a panel on the left, and score history and teacher search live there too."
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.4.4",
                 releaseDate = "27.11.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("БРС", "GRADES"),
