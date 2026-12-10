@@ -756,6 +756,9 @@
     <string name="settings_history_empty">История пуста — нечего экспортировать</string>
 
     <!-- Teacher search -->
+    <string name="settings_menu_panel_theme">Выбор темы</string>
+    <string name="settings_menu_panel_language">Выбор языка</string>
+    <string name="settings_menu_lang_system">Системный</string>
     <string name="settings_menu_main">Главная</string>
     <string name="settings_menu_theme">Тема</string>
     <string name="settings_menu_language">Язык</string>

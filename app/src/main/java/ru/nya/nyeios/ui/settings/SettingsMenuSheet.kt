@@ -13,26 +13,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,19 +58,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.nya.nyeios.R
+import ru.nya.nyeios.data.update.AppVersionProvider
 import ru.nya.nyeios.ui.language.AppLanguage
 import ru.nya.nyeios.ui.language.LanguageManager
 import ru.nya.nyeios.ui.language.LanguageTypewriterManager
 import ru.nya.nyeios.ui.theme.NierBorderLight
+import ru.nya.nyeios.ui.theme.NierBlue
 import ru.nya.nyeios.ui.theme.NierDark
 import ru.nya.nyeios.ui.theme.NierPanel
-import ru.nya.nyeios.ui.theme.NycCyan
 import ru.nya.nyeios.ui.theme.NierThemeMode
+import ru.nya.nyeios.ui.theme.NycCyan
 import ru.nya.nyeios.ui.theme.RajdhaniFamily
 import ru.nya.nyeios.ui.theme.ThemeManager
 import ru.nya.nyeios.ui.theme.UiPreferencesManager
 import ru.nya.nyeios.ui.theme.applyThemeWithRestart
 import ru.nya.nyeios.ui.theme.isNycModern
+import ru.nya.nyeios.ui.theme.appRectShape
 
 private enum class SettingsMenuAction(val labelRes: Int, val icon: ImageVector) {
     MAIN(R.string.settings_menu_main, Icons.Filled.Home),
@@ -74,13 +81,13 @@ private enum class SettingsMenuAction(val labelRes: Int, val icon: ImageVector) 
     LANGUAGE(R.string.settings_menu_language, Icons.Filled.Language),
     VERSION(R.string.settings_menu_version, Icons.Filled.Description),
     SCORE_HISTORY(R.string.settings_menu_score_history, Icons.Filled.History),
-    TEACHER_SEARCH(R.string.teacher_search_title, Icons.Filled.Search)
+    TEACHER_SEARCH(R.string.teacher_search_title, Icons.Filled.PersonSearch)
 }
 
 /**
- * Шторка настроек: выезжает снизу поверх текущего таба по тапу «Настройки»
- * в нижнем баре. NyC — отдельно стоящие баблы, YoRHa — монолитные прямоугольники.
- * Тема/Язык открывают панель слева поверх шторки (без описаний опций).
+ * Шторка настроек: плавающая панель справа поверх текущего таба (тап по кнопке
+ * «Настройки» в нижнем баре). Тема/Язык открывают панель опций слева от меню
+ * (без описаний), выбранный пункт подсвечен и указывает на панель треугольником.
  */
 @Composable
 fun SettingsMenuSheet(
@@ -104,11 +111,11 @@ fun SettingsMenuSheet(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // Прозрачный слой закрытия: фон не затемняем, клик вне панелей закрывает.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.38f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -117,99 +124,36 @@ fun SettingsMenuSheet(
                 }
         )
         if (isNycModern) {
-            NycSettingsMenuList(
+            NycSettingsMenuPanel(
+                panel = panel,
                 onAction = ::onAction,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomEnd)
             )
         } else {
-            LegacySettingsMenuList(
+            LegacySettingsMenuPanel(
+                panel = panel,
                 onAction = ::onAction,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomEnd)
             )
         }
         AnimatedVisibility(
             visible = panel != null,
+            modifier = Modifier.align(Alignment.TopStart),
             enter = slideInHorizontally(
-                initialOffsetX = { -it },
+                initialOffsetX = { -it / 2 },
                 animationSpec = UiPreferencesManager.gated(tween(280, easing = FastOutSlowInEasing))
             ) + fadeIn(
                 animationSpec = UiPreferencesManager.gated(tween(220, easing = FastOutSlowInEasing))
             )
         ) {
             panel?.let { kind ->
-                SettingsOptionPanel(kind = kind, onClose = { panel = null })
-            }
-        }
-    }
-}
-
-@Composable
-private fun menuEntrance(index: Int): Boolean {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    return shown
-}
-
-@Composable
-private fun NycSettingsMenuList(
-    onAction: (SettingsMenuAction) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SettingsMenuAction.entries.forEachIndexed { index, action ->
-            AnimatedVisibility(
-                visible = menuEntrance(index),
-                enter = slideInVertically(
-                    initialOffsetY = { it / 3 },
-                    animationSpec = UiPreferencesManager.gated(
-                        tween(260, delayMillis = index * 35, easing = FastOutSlowInEasing)
-                    )
-                ) + fadeIn(
-                    animationSpec = UiPreferencesManager.gated(
-                        tween(200, delayMillis = index * 35, easing = FastOutSlowInEasing)
-                    )
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            Brush.verticalGradient(colors = listOf(Color(0xFF182334), Color(0xFF101927)))
-                        )
-                        .border(1.dp, Color(150, 185, 235, alpha = 28), RoundedCornerShape(18.dp))
-                        .clickable { onAction(action) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(NycCyan.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(action.icon, contentDescription = null, tint = NycCyan, modifier = Modifier.size(20.dp))
-                    }
-                    Text(
-                        text = stringResource(action.labelRes),
-                        color = Color(0xFFDBE4F0),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 14.dp).weight(1f)
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = Color(0xFF5B6A7E),
-                        modifier = Modifier.size(20.dp)
-                    )
+                val index = if (kind == "THEME") 1 else 2
+                val itemHeight = if (isNycModern) 62.dp else 56.dp
+                val menuHeight = 52.dp + itemHeight * 6
+                val menuTop = (maxHeight - menuHeight).coerceAtLeast(0.dp)
+                val topPad = (menuTop + 40.dp + itemHeight * index - 20.dp).coerceAtLeast(8.dp)
+                Box(modifier = Modifier.padding(start = 8.dp, top = topPad)) {
+                    SettingsOptionPanel(kind = kind, onClose = { panel = null })
                 }
             }
         }
@@ -217,62 +161,235 @@ private fun NycSettingsMenuList(
 }
 
 @Composable
-private fun LegacySettingsMenuList(
+private fun menuEntranceShown(): Boolean {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    return shown
+}
+
+@Composable
+private fun MenuPanelHeader(modern: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Filled.Settings,
+            contentDescription = null,
+            tint = if (modern) Color(0xFF9FB2C8) else NierDark,
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = stringResource(R.string.tab_settings),
+            color = if (modern) Color(0xFFDBE4F0) else NierDark,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 9.dp)
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(1.dp)
+            .background(if (modern) Color(150, 185, 235, alpha = 22) else NierBorderLight)
+    )
+}
+
+@Composable
+private fun NycSettingsMenuPanel(
+    panel: String?,
     onAction: (SettingsMenuAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
+    val context = LocalContext.current
+    val version = remember { "v" + AppVersionProvider.getVersionName(context) }
+    val shown = menuEntranceShown()
+    AnimatedVisibility(
+        visible = shown,
+        modifier = modifier,
+        enter = slideInHorizontally(
+            initialOffsetX = { it / 3 },
+            animationSpec = UiPreferencesManager.gated(tween(280, easing = FastOutSlowInEasing))
+        ) + fadeIn(animationSpec = UiPreferencesManager.gated(tween(220, easing = FastOutSlowInEasing)))
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(NierDark))
-        Column(modifier = Modifier.background(NierPanel)) {
-            SettingsMenuAction.entries.forEachIndexed { index, action ->
-                AnimatedVisibility(
-                    visible = menuEntrance(index),
-                    enter = slideInVertically(
-                        initialOffsetY = { it / 4 },
-                        animationSpec = UiPreferencesManager.gated(
-                            tween(240, delayMillis = index * 30, easing = FastOutSlowInEasing)
-                        )
-                    ) + fadeIn(
-                        animationSpec = UiPreferencesManager.gated(
-                            tween(180, delayMillis = index * 30, easing = FastOutSlowInEasing)
-                        )
-                    )
-                ) {
-                    Column {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.52f)
+                .clip(RoundedCornerShape(topStart = 18.dp))
+                .background(Color(0xFF0C1320))
+                .border(1.dp, Color(150, 185, 235, alpha = 30), RoundedCornerShape(topStart = 18.dp))
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp)
+        ) {
+            MenuPanelHeader(modern = true)
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                SettingsMenuAction.entries.forEachIndexed { index, action ->
+                    val isPanelItem = (action == SettingsMenuAction.THEME && panel == "THEME") ||
+                        (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE")
+                    Box {
+                        if (isPanelItem) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .offset(x = (-6).dp)
+                                    .size(13.dp)
+                                    .rotate(45f)
+                                    .background(NycCyan)
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isPanelItem) NycCyan.copy(alpha = 0.16f)
+                                    else Color(0xFF131E2E)
+                                )
+                                .border(
+                                    width = if (isPanelItem) 1.5.dp else 1.dp,
+                                    color = if (isPanelItem) NycCyan else Color(150, 185, 235, alpha = 26),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
                                 .clickable { onAction(action) }
-                                .padding(horizontal = 18.dp),
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 action.icon,
                                 contentDescription = null,
-                                tint = NierDark,
-                                modifier = Modifier.size(22.dp)
+                                tint = if (isPanelItem) NycCyan else Color(0xFFAFC3DA),
+                                modifier = Modifier.size(20.dp)
                             )
-                            Text(
-                                text = stringResource(action.labelRes).uppercase(),
-                                color = NierDark,
-                                fontFamily = RajdhaniFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                letterSpacing = 0.8.sp,
-                                modifier = Modifier.padding(start = 14.dp)
+                            Column(
+                                modifier = Modifier.padding(start = 10.dp).weight(1f)
+                            ) {
+                                Text(
+                                    text = stringResource(action.labelRes),
+                                    color = if (isPanelItem) NycCyan else Color(0xFFDBE4F0),
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2
+                                )
+                                if (action == SettingsMenuAction.VERSION) {
+                                    Text(
+                                        text = version,
+                                        color = Color(0xFF71859E),
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (isPanelItem) NycCyan else Color(0xFF5B6A7E),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        if (index != SettingsMenuAction.entries.lastIndex) {
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegacySettingsMenuPanel(
+    panel: String?,
+    onAction: (SettingsMenuAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val version = remember { "v" + AppVersionProvider.getVersionName(context) }
+    val shown = menuEntranceShown()
+    AnimatedVisibility(
+        visible = shown,
+        modifier = modifier,
+        enter = slideInHorizontally(
+            initialOffsetX = { it / 3 },
+            animationSpec = UiPreferencesManager.gated(tween(280, easing = FastOutSlowInEasing))
+        ) + fadeIn(animationSpec = UiPreferencesManager.gated(tween(220, easing = FastOutSlowInEasing)))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.52f)
+                .background(NierPanel)
+                .border(width = 1.5.dp, color = NierDark, shape = appRectShape())
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp)
+        ) {
+            MenuPanelHeader(modern = false)
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SettingsMenuAction.entries.forEach { action ->
+                    val isPanelItem = (action == SettingsMenuAction.THEME && panel == "THEME") ||
+                        (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE")
+                    Box {
+                        if (isPanelItem) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(NierBorderLight)
+                                    .align(Alignment.CenterStart)
+                                    .offset(x = (-6).dp)
+                                    .size(13.dp)
+                                    .rotate(45f)
+                                    .background(NierBlue)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isPanelItem) NierBlue.copy(alpha = 0.18f) else NierPanel)
+                                .border(
+                                    width = if (isPanelItem) 2.dp else 1.5.dp,
+                                    color = if (isPanelItem) NierBlue else NierDark,
+                                    shape = appRectShape()
+                                )
+                                .clickable { onAction(action) }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                action.icon,
+                                contentDescription = null,
+                                tint = if (isPanelItem) NierBlue else NierDark,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(
+                                modifier = Modifier.padding(start = 10.dp).weight(1f)
+                            ) {
+                                Text(
+                                    text = stringResource(action.labelRes),
+                                    color = if (isPanelItem) NierBlue else NierDark,
+                                    fontFamily = RajdhaniFamily,
+                                    fontSize = 14.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.4.sp,
+                                    maxLines = 2
+                                )
+                                if (action == SettingsMenuAction.VERSION) {
+                                    Text(
+                                        text = version,
+                                        color = NierDark.copy(alpha = 0.55f),
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (isPanelItem) NierBlue else NierDark.copy(alpha = 0.6f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -286,118 +403,130 @@ private fun LegacySettingsMenuList(
 private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val modern = isNycModern
-    val panelBg = if (modern) Color(0xFF0D141F) else NierPanel
     val title = if (kind == "THEME") {
-        stringResource(R.string.settings_menu_theme)
+        stringResource(R.string.settings_menu_panel_theme)
     } else {
-        stringResource(R.string.settings_menu_language)
+        stringResource(R.string.settings_menu_panel_language)
     }
+    val shape = if (modern) RoundedCornerShape(16.dp) else appRectShape()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onClose() }
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .fillMaxWidth(0.72f)
-                .background(panelBg)
-                .padding(horizontal = 18.dp, vertical = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth(0.46f)
+            .clip(shape)
+            .background(if (modern) Color(0xFF0C1320) else NierPanel)
+            .border(
+                width = 1.5.dp,
+                color = if (modern) Color(150, 185, 235, alpha = 34) else NierDark,
+                shape = shape
+            )
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
-                color = if (modern) NycCyan else NierDark,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 12.dp)
+                color = if (modern) Color(0xFF9FB2C8) else NierDark.copy(alpha = 0.75f),
+                fontSize = 13.sp
             )
-            if (kind == "THEME") {
-                val currentTheme = ThemeManager.currentTheme
-                NierThemeMode.entries.forEach { mode ->
-                    val label = stringResource(
-                        when (mode) {
-                            NierThemeMode.REGULAR -> R.string.theme_regular_title
-                            NierThemeMode.NIGHT -> R.string.theme_night_title
-                            NierThemeMode.BLACK -> R.string.theme_black_title
-                            NierThemeMode.RETRO -> R.string.theme_retro_title
-                            NierThemeMode.NYC_MODERN -> R.string.theme_nyc_title
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(if (modern) Color(150, 185, 235, alpha = 22) else NierBorderLight)
+            )
+        }
+        if (kind == "THEME") {
+            val currentTheme = ThemeManager.currentTheme
+            NierThemeMode.entries.forEach { mode ->
+                OptionRadioRow(
+                    label = mode.title,
+                    selected = currentTheme == mode,
+                    modern = modern,
+                    onClick = {
+                        if (mode == NierThemeMode.NYC_MODERN) {
+                            ThemeManager.setTheme(context, mode)
+                        } else {
+                            applyThemeWithRestart(context, mode)
                         }
-                    )
-                    OptionRow(
-                        label = label,
-                        selected = currentTheme == mode,
-                        modern = modern,
-                        onClick = {
-                            if (mode == NierThemeMode.NYC_MODERN) {
-                                ThemeManager.setTheme(context, mode)
-                            } else {
-                                applyThemeWithRestart(context, mode)
-                            }
-                            onClose()
-                        }
-                    )
-                }
-            } else {
-                val currentLanguage = LanguageManager.currentLanguage
-                AppLanguage.entries.forEach { language ->
-                    val label = stringResource(
-                        when (language) {
-                            AppLanguage.SYSTEM -> R.string.language_system_title
-                            AppLanguage.RU -> R.string.language_ru_title
-                            AppLanguage.EN -> R.string.language_en_title
-                        }
-                    )
-                    OptionRow(
-                        label = label,
-                        selected = currentLanguage == language,
-                        modern = modern,
-                        onClick = {
-                            LanguageTypewriterManager.triggerLanguageChange(context, language)
-                            onClose()
-                        }
-                    )
-                }
+                        onClose()
+                    }
+                )
+            }
+        } else {
+            val currentLanguage = LanguageManager.currentLanguage
+            AppLanguage.entries.forEach { language ->
+                val label = stringResource(
+                    when (language) {
+                        AppLanguage.SYSTEM -> R.string.settings_menu_lang_system
+                        AppLanguage.RU -> R.string.language_ru_title
+                        AppLanguage.EN -> R.string.language_en_title
+                    }
+                )
+                OptionRadioRow(
+                    label = label,
+                    selected = currentLanguage == language,
+                    modern = modern,
+                    onClick = {
+                        LanguageTypewriterManager.triggerLanguageChange(context, language)
+                        onClose()
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun OptionRow(
+private fun OptionRadioRow(
     label: String,
     selected: Boolean,
     modern: Boolean,
     onClick: () -> Unit
 ) {
-    val accent = if (modern) NycCyan else NierDark
+    val accent = if (modern) NycCyan else NierBlue
+    val shape = if (modern) RoundedCornerShape(12.dp) else appRectShape()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (modern) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier
-            )
+            .clip(shape)
             .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) accent else if (modern) Color(150, 185, 235, alpha = 26) else NierDark.copy(alpha = 0.65f),
+                shape = shape
+            )
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 13.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .border(
+                    width = if (selected) 2.dp else 1.5.dp,
+                    color = if (selected) accent else if (modern) Color(0xFF8FA3BC) else NierDark.copy(alpha = 0.7f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+        }
         Text(
             text = label,
             color = if (modern) Color(0xFFDBE4F0) else NierDark,
-            fontSize = 15.sp,
+            fontSize = 14.5.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.padding(start = 12.dp)
         )
-        if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
-        }
     }
 }
