@@ -25,10 +25,13 @@ import okhttp3.Protocol
 import okhttp3.Request
 import ru.nya.nyeios.data.model.PublicGroupInfo
 import ru.nya.nyeios.data.model.PublicLesson
+import ru.nya.nyeios.data.model.TeacherHistoryEntry
 import ru.nya.nyeios.data.model.TeacherNameCanonicalizer
 import ru.nya.nyeios.data.model.TeacherWeekIndex
 import ru.nya.nyeios.data.parser.PublicScheduleParser
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -356,6 +359,33 @@ class TeacherScheduleRepository private constructor(private val context: Context
         runCatching {
             groupsCacheFile().writeText(gson.toJson(GroupsCache(System.currentTimeMillis(), groups)))
         }
+    }
+
+    /**
+     * Преподаватели из уже скачанных недельных индексов (снимков расписания с
+     * публичного сайта): выводятся из кэшей на лету, отдельного справочника нет.
+     */
+    suspend fun loadCachedTeacherEntries(): List<TeacherHistoryEntry> = withContext(Dispatchers.IO) {
+        val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)
+        val entries = mutableListOf<TeacherHistoryEntry>()
+        val files = context.cacheDir.listFiles { f ->
+            f.name.startsWith("teacher_week_v2_") && f.name.endsWith(".json")
+        }.orEmpty()
+        for (file in files) {
+            val index = runCatching { gson.fromJson(file.readText(), TeacherWeekIndex::class.java) }
+                .getOrNull() ?: continue
+            if (index.version != CACHE_VERSION) continue
+            val monday = runCatching { LocalDate.parse(index.startDate, formatter) }.getOrNull() ?: continue
+            for (lessons in index.lessonsByCompound.orEmpty().values) {
+                for (lesson in lessons.orEmpty()) {
+                    val teacher = lesson.teacherOrEmpty
+                    if (teacher.isNotBlank()) {
+                        entries += TeacherHistoryEntry(teacher, monday.plusDays(lesson.dayIndex.toLong()))
+                    }
+                }
+            }
+        }
+        entries
     }
 
     private fun loadIndex(weekKey: String): TeacherWeekIndex? = runCatching {

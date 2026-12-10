@@ -71,6 +71,14 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
     @Volatile
     private var ownGroupName: String? = null
 
+    /** Преподаватели своей группы из ЭИОС-кэша/снимков (источник «закреплённых»). */
+    @Volatile
+    private var historyEntries: List<TeacherHistoryEntry> = emptyList()
+
+    /** Преподаватели из кэшей недельных индексов публичного сайта (другие группы/факультеты). */
+    @Volatile
+    private var cachedSweepEntries: List<TeacherHistoryEntry> = emptyList()
+
     @Volatile
     private var searchedWeekKey: String? = null
 
@@ -234,6 +242,8 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
                 entries += TeacherHistoryEntry(lesson.teacher, monday.plusDays(offset.toLong()))
             }
         }
+        historyEntries = entries
+        cachedSweepEntries = teacherRepository.loadCachedTeacherEntries()
         val pinned = TeacherSuggester.pinned(entries)
         _state.update { it.copy(pinned = pinned) }
         recomputeSuggestions()
@@ -278,8 +288,29 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
     // ---------------- производное состояние ----------------
 
     private fun recomputeSuggestions() {
-        _state.update { current ->
-            current.copy(suggestions = TeacherSuggester.suggest(current.query, current.pinned))
+        val current = _state.value
+        // Пустой запрос — только закреплённые своей группы. С запросом подсказки
+        // расширяются преподавателями других групп из кэшей публичного свипа
+        // и из живого индекса текущей недели.
+        val candidates = if (current.query.isBlank()) {
+            current.pinned
+        } else {
+            TeacherSuggester.pinned(historyEntries + cachedSweepEntries + liveSweepEntries(current))
+        }
+        _state.update { it.copy(suggestions = TeacherSuggester.suggest(current.query, candidates)) }
+    }
+
+    private fun liveSweepEntries(current: TeacherSearchUiState): List<TeacherHistoryEntry> {
+        val (monday, sunday) = weekRange(current.date)
+        val index = teacherRepository.weekIndex.value
+            ?.takeIf { it.weekKey == weekKey(monday, sunday) } ?: return emptyList()
+        val start = parseDate(index.startDate) ?: return emptyList()
+        return index.lessonsByCompound.orEmpty().values.flatMap { lessons ->
+            lessons.orEmpty().mapNotNull { lesson ->
+                lesson.teacherOrEmpty.takeIf { it.isNotBlank() }?.let { teacher ->
+                    TeacherHistoryEntry(teacher, start.plusDays(lesson.dayIndex.toLong()))
+                }
+            }
         }
     }
 
@@ -318,6 +349,7 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
                 }
             )
         }
+        recomputeSuggestions()
     }
 
     companion object {
