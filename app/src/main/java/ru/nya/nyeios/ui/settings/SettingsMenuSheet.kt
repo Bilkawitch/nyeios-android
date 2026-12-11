@@ -73,6 +73,7 @@ import ru.nya.nyeios.ui.language.LanguageManager
 import ru.nya.nyeios.ui.language.LanguageTypewriterManager
 import ru.nya.nyeios.ui.theme.NierBorderLight
 import ru.nya.nyeios.ui.theme.NierBlue
+import ru.nya.nyeios.ui.theme.NierBg
 import ru.nya.nyeios.ui.theme.NierDark
 import ru.nya.nyeios.ui.theme.NierPanel
 import ru.nya.nyeios.ui.theme.NierThemeMode
@@ -344,8 +345,10 @@ private fun LegacySettingsMenuPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.52f)
-                .background(NierPanel)
-                .border(width = 1.5.dp, color = NierDark, shape = appRectShape())
+                // YoRHa: фон шторки = общий фон приложения (NierBg, светлее), строки-кнопки — NierPanel.
+                // Обводка 1.dp — как у плашки «Текущая неделя».
+                .background(NierBg)
+                .border(width = 1.dp, color = NierDark, shape = appRectShape())
                 .navigationBarsPadding()
                 .padding(bottom = 10.dp)
         ) {
@@ -374,7 +377,7 @@ private fun LegacySettingsMenuPanel(
                                 .fillMaxWidth()
                                 .background(if (isPanelItem) NierBlue.copy(alpha = 0.18f) else NierPanel)
                                 .border(
-                                    width = if (isPanelItem) 2.dp else 1.5.dp,
+                                    width = if (isPanelItem) 1.5.dp else 1.dp,
                                     color = if (isPanelItem) NierBlue else NierDark,
                                     shape = appRectShape()
                                 )
@@ -442,9 +445,9 @@ private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
             .fillMaxWidth(0.46f)
             .verticalScroll(rememberScrollState())
             .clip(shape)
-            .background(if (modern) Color(0xFF0C1320) else NierPanel)
+            .background(if (modern) Color(0xFF0C1320) else NierBg)
             .border(
-                width = 1.5.dp,
+                width = 1.dp,
                 color = if (modern) Color(150, 185, 235, alpha = 34) else NierDark,
                 shape = shape
             )
@@ -554,7 +557,7 @@ private fun OptionRadioRow(
             .clip(shape)
             .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
             .border(
-                width = if (selected) 1.5.dp else 1.dp,
+                width = 1.dp,
                 color = if (selected) accent else if (modern) Color(150, 185, 235, alpha = 26) else NierDark.copy(alpha = 0.65f),
                 shape = shape
             )
@@ -567,7 +570,7 @@ private fun OptionRadioRow(
                 .size(20.dp)
                 .clip(CircleShape)
                 .border(
-                    width = if (selected) 2.dp else 1.5.dp,
+                    width = if (selected) 1.5.dp else 1.dp,
                     color = if (selected) accent else if (modern) Color(0xFF8FA3BC) else NierDark.copy(alpha = 0.7f),
                     shape = CircleShape
                 ),
