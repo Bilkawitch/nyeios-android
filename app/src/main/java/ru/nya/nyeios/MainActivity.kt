@@ -1151,19 +1151,29 @@ class MainActivity : ComponentActivity() {
                                 NotificationPermissionBanner(
                                     visible = showNotificationPermissionBanner,
                                     onOpenNotificationSettings = {
-                                        runCatching {
-                                            context.startActivity(
+                                        // Важно: контекст композиции — локализованная обёртка, не Activity;
+                                        // startActivity с неё без NEW_TASK бросает исключение. Запускаем из Activity,
+                                        // а если OEM не отдаст экран уведомлений — фолбэк на настройки приложения.
+                                        val appDetails = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:$packageName")
+                                        )
+                                        val opened = runCatching {
+                                            this@MainActivity.startActivity(
                                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                                             )
+                                        }.isSuccess
+                                        if (!opened) {
+                                            runCatching { this@MainActivity.startActivity(appDetails) }
                                         }
                                     },
                                     onOpenAppSettings = {
                                         runCatching {
-                                            context.startActivity(
+                                            this@MainActivity.startActivity(
                                                 Intent(
                                                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.parse("package:${context.packageName}")
+                                                    Uri.parse("package:$packageName")
                                                 )
                                             )
                                         }
