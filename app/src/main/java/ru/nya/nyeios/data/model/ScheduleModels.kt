@@ -1,12 +1,12 @@
 package ru.nya.nyeios.data.model
 
 enum class LessonType(val title: String) {
-    LECTURE("Лекция"),
-    SEMINAR("Семинар"),
-    PRACTICE("Практика"),
-    LAB("Лабораторная"),
-    EXAM("Экзамен / Зачёт"),
-    OTHER("Занятие")
+    @com.google.gson.annotations.SerializedName("LECTURE") LECTURE("Лекция"),
+    @com.google.gson.annotations.SerializedName("SEMINAR") SEMINAR("Семинар"),
+    @com.google.gson.annotations.SerializedName("PRACTICE") PRACTICE("Практика"),
+    @com.google.gson.annotations.SerializedName("LAB") LAB("Лабораторная"),
+    @com.google.gson.annotations.SerializedName("EXAM") EXAM("Экзамен / Зачёт"),
+    @com.google.gson.annotations.SerializedName("OTHER") OTHER("Занятие")
 }
 
 data class LessonItem(

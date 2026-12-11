@@ -32,7 +32,9 @@ enum class ListDensityMode(val titleResId: Int) {
 }
 
 object UiPreferencesManager {
-    private const val PREFS_NAME = "nyeios_ui_prefs"
+    // Общий стартовый файл с LanguageManager/ThemeManager (см. LanguageManager).
+    private const val PREFS_NAME = "nyeios_hot_prefs"
+    private const val LEGACY_PREFS_NAME = "nyeios_ui_prefs"
     private const val KEY_LARGE_FONT = "pref_large_font"
     private const val KEY_ANIMATIONS = "pref_animations"
     private const val KEY_THICK_BORDERS = "pref_thick_borders"
@@ -91,6 +93,7 @@ object UiPreferencesManager {
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        migrateLegacy(context, prefs)
         largeScheduleFont = prefs.getBoolean(KEY_LARGE_FONT, false)
         animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS, true)
         thickBorders = prefs.getBoolean(KEY_THICK_BORDERS, false)
@@ -104,6 +107,24 @@ object UiPreferencesManager {
         targetGrade = CurriculumScoreRules.normalizeTargetGrade(
             prefs.getInt(KEY_TARGET_GRADE, CurriculumScoreRules.DEFAULT_TARGET_GRADE)
         )
+    }
+
+    /** Одноразовый перенос ключей из старого `nyeios_ui_prefs` в общий горячий файл. */
+    private fun migrateLegacy(context: Context, hot: android.content.SharedPreferences) {
+        val legacy = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+        val missing = legacy.all.filterKeys { !hot.contains(it) }
+        if (missing.isEmpty()) return
+        val editor = hot.edit()
+        for ((key, value) in missing) {
+            when (value) {
+                is Boolean -> editor.putBoolean(key, value)
+                is String -> editor.putString(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+            }
+        }
+        editor.apply()
     }
 
     fun setLargeScheduleFont(context: Context, value: Boolean) {

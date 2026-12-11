@@ -6,6 +6,9 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -20,15 +23,21 @@ object AutoUpdateScheduler {
     const val UNIQUE_WORK_NAME = "nyeios_auto_update"
     private const val WORK_TAG = "nyeios_auto_update"
 
-    /** enabled -> (пере)поставить периодическую работу, иначе — отменить её. */
+    /**
+     * enabled -> (пере)поставить периодическую работу, иначе — отменить её.
+     * Вызывается с main (настройки в UI), но WorkManager инициализируется
+     * on-demand — первый `getInstance` открывает БД, поэтому вся работа уезжает на IO.
+     */
     fun sync(context: Context, config: AutoUpdateConfig) {
         if (!config.enabled) {
             cancel(context)
             return
         }
         val normalized = config.normalized()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
         try {
-            val workManager = WorkManager.getInstance(context.applicationContext)
+            val workManager = WorkManager.getInstance(appContext)
             val requiredNetwork = if (normalized.network == AutoUpdateNetwork.WIFI_ONLY) {
                 NetworkType.UNMETERED
             } else {
@@ -55,13 +64,17 @@ object AutoUpdateScheduler {
             // Планировщик может быть недоступен (например, WorkManager отключён в тестах/на
             // устройстве с ограничениями) — настройки всё равно сохранены.
         }
+        }
     }
 
     fun cancel(context: Context) {
-        try {
-            WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
-        } catch (_: Exception) {
-            // ignore
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+            } catch (_: Exception) {
+                // ignore
+            }
         }
     }
 

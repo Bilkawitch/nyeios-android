@@ -45,7 +45,9 @@ enum class NierThemeMode(
 }
 
 object ThemeManager {
-    private const val PREFS_NAME = "nyeios_theme_prefs"
+    // Общий стартовый файл с LanguageManager/UiPreferencesManager (см. LanguageManager).
+    private const val PREFS_NAME = "nyeios_hot_prefs"
+    private const val LEGACY_PREFS_NAME = "nyeios_theme_prefs"
     private const val KEY_THEME = "selected_theme_mode"
 
     var currentTheme: NierThemeMode by mutableStateOf(NierThemeMode.REGULAR)
@@ -54,6 +56,13 @@ object ThemeManager {
     fun init(context: Context) {
         UiPreferencesManager.init(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_THEME)) {
+            val legacy = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+            val legacyValue = legacy.getString(KEY_THEME, null)
+            if (legacyValue != null) {
+                prefs.edit().putString(KEY_THEME, legacyValue).apply()
+            }
+        }
         val saved = prefs.getString(KEY_THEME, NierThemeMode.REGULAR.id)
         currentTheme = when (saved) {
             NierThemeMode.NIGHT.id -> NierThemeMode.NIGHT

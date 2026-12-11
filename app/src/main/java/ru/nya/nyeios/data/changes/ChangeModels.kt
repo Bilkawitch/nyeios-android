@@ -1,10 +1,20 @@
 package ru.nya.nyeios.data.changes
 
 /** Вид изменения пары в расписании. */
-enum class LessonChangeKind { ADDED, MODIFIED, REMOVED }
+enum class LessonChangeKind {
+    @com.google.gson.annotations.SerializedName("ADDED") ADDED,
+    @com.google.gson.annotations.SerializedName("MODIFIED") MODIFIED,
+    @com.google.gson.annotations.SerializedName("REMOVED") REMOVED
+}
 
 /** Поле пары, по которому diff увидел изменение (для текста уведомлений). */
-enum class LessonField { SUBJECT, ROOM, TEACHER, TYPE, TIME }
+enum class LessonField {
+    @com.google.gson.annotations.SerializedName("SUBJECT") SUBJECT,
+    @com.google.gson.annotations.SerializedName("ROOM") ROOM,
+    @com.google.gson.annotations.SerializedName("TEACHER") TEACHER,
+    @com.google.gson.annotations.SerializedName("TYPE") TYPE,
+    @com.google.gson.annotations.SerializedName("TIME") TIME
+}
 
 /** Одно полевое изменение пары: «старое → новое» (сырые значения снимков). */
 data class LessonFieldChange(

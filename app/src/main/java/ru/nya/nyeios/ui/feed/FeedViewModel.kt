@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.nya.nyeios.data.model.FeedUiState
@@ -73,13 +74,16 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadCachedOnly() {
-        val cached = repository.getCachedFeed()
-        if (cached != null && cached.isNotEmpty()) {
-            _uiState.value = FeedUiState.Success(cached)
-        } else if (!repository.authSession.value.isLoggedIn) {
-            _uiState.value = FeedUiState.NotLoggedIn
-        } else {
-            _uiState.value = FeedUiState.Success(emptyList())
+        // Чтение и парсинг кэша ленты — на IO: VM создаётся на main при первой композиции.
+        viewModelScope.launch(Dispatchers.IO) {
+            val cached = repository.getCachedFeed()
+            if (cached != null && cached.isNotEmpty()) {
+                _uiState.value = FeedUiState.Success(cached)
+            } else if (!repository.authSession.value.isLoggedIn) {
+                _uiState.value = FeedUiState.NotLoggedIn
+            } else {
+                _uiState.value = FeedUiState.Success(emptyList())
+            }
         }
     }
 

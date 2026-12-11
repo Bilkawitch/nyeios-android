@@ -30,6 +30,24 @@ object FloorMapRepository {
 
     private var initialized = false
 
+    @Volatile
+    private var appContextRef: Context? = null
+
+    /**
+     * Запоминает applicationContext без парсинга (вызывается из Application.onCreate).
+     * Карты парсятся лениво при первом реальном чтении (findRoom, getRoomsForFloor…),
+     * а не на холодном старте: большинство сессий карту вообще не открывает.
+     */
+    fun attachContext(context: Context) {
+        if (appContextRef == null) appContextRef = context.applicationContext
+    }
+
+    private fun ensureInitialized() {
+        if (!initialized) {
+            appContextRef?.let { initialize(it) }
+        }
+    }
+
     // Stairs are read from the floor JSON; the constants below are legacy fallbacks.
     val STAIRS_4_WEST: Offset get() = stairsPoint(4, "west", 203.8f, 509.8f)
     val STAIRS_4_CENTRAL: Offset get() = stairsPoint(4, "central", 605.1f, 499f)
@@ -48,6 +66,7 @@ object FloorMapRepository {
      * Loads every `floor_<n>_map.json` from assets. Call once from [android.app.Application].
      * Safe to call multiple times.
      */
+    @Synchronized
     fun initialize(context: Context) {
         if (initialized) return
         val assets = context.applicationContext.assets
@@ -141,15 +160,30 @@ object FloorMapRepository {
         return result
     }
 
-    fun getMapData(floor: Int): FloorMapData? = maps[floor]
+    fun getMapData(floor: Int): FloorMapData? {
+        ensureInitialized()
+        return maps[floor]
+    }
 
-    fun getMapWidth(floor: Int): Float = maps[floor]?.width ?: defaultWidth(floor)
+    fun getMapWidth(floor: Int): Float {
+        ensureInitialized()
+        return maps[floor]?.width ?: defaultWidth(floor)
+    }
 
-    fun getMapHeight(floor: Int): Float = maps[floor]?.height ?: defaultHeight(floor)
+    fun getMapHeight(floor: Int): Float {
+        ensureInitialized()
+        return maps[floor]?.height ?: defaultHeight(floor)
+    }
 
-    fun getStairsForFloor(floor: Int): List<FloorStairs> = maps[floor]?.stairs.orEmpty()
+    fun getStairsForFloor(floor: Int): List<FloorStairs> {
+        ensureInitialized()
+        return maps[floor]?.stairs.orEmpty()
+    }
 
-    fun getCorridors(floor: Int): FloorCorridors? = maps[floor]?.corridors
+    fun getCorridors(floor: Int): FloorCorridors? {
+        ensureInitialized()
+        return maps[floor]?.corridors
+    }
 
     private fun defaultWidth(floor: Int): Float =
         if (floor == 3) FLOOR_3_DEFAULT_WIDTH else FLOOR_4_DEFAULT_WIDTH
@@ -158,6 +192,7 @@ object FloorMapRepository {
         if (floor == 3) FLOOR_3_DEFAULT_HEIGHT else FLOOR_4_DEFAULT_HEIGHT
 
     private fun stairsPoint(floor: Int, id: String, fallbackX: Float, fallbackY: Float): Offset {
+        ensureInitialized()
         val stairs = maps[floor]?.stairs?.firstOrNull { it.id.equals(id, ignoreCase = true) }
         return if (stairs != null) Offset(stairs.x, stairs.y) else Offset(fallbackX, fallbackY)
     }
@@ -262,10 +297,12 @@ object FloorMapRepository {
     }
 
     fun getRoomsForFloor(floor: Int): List<FloorRoom> {
+        ensureInitialized()
         return maps[floor]?.rooms.orEmpty()
     }
 
     fun findRoom(query: String): FloorRoom? {
+        ensureInitialized()
         val normalized = normalizeRoomQuery(query)
         if (normalized.isEmpty()) return null
 
@@ -303,13 +340,17 @@ object FloorMapRepository {
             .trim()
     }
 
-    fun getCorridorY(floor: Int): Float =
-        maps[floor]?.corridors?.horizontalY
+    fun getCorridorY(floor: Int): Float {
+        ensureInitialized()
+        return maps[floor]?.corridors?.horizontalY
             ?: if (floor == 3) FLOOR_3_CORRIDOR_Y else FLOOR_4_CORRIDOR_Y
+    }
 
-    fun getCorridorX(floor: Int): Float =
-        maps[floor]?.corridors?.verticalX
+    fun getCorridorX(floor: Int): Float {
+        ensureInitialized()
+        return maps[floor]?.corridors?.verticalX
             ?: if (floor == 3) FLOOR_3_CORRIDOR_X else FLOOR_4_CORRIDOR_X
+    }
 
     private fun hallwayX(floor: Int): Float =
         maps[floor]?.corridors?.startX

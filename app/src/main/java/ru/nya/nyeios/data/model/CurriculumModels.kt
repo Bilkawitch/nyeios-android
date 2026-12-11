@@ -1,11 +1,11 @@
 package ru.nya.nyeios.data.model
 
 enum class CurriculumControlType(val title: String) {
-    EXAM("Экзамен"),
-    GRADED_TEST("Диф. зачёт"),
-    TEST("Зачёт"),
-    COURSEWORK("Курсовая"),
-    OTHER("Контроль")
+    @com.google.gson.annotations.SerializedName("EXAM") EXAM("Экзамен"),
+    @com.google.gson.annotations.SerializedName("GRADED_TEST") GRADED_TEST("Диф. зачёт"),
+    @com.google.gson.annotations.SerializedName("TEST") TEST("Зачёт"),
+    @com.google.gson.annotations.SerializedName("COURSEWORK") COURSEWORK("Курсовая"),
+    @com.google.gson.annotations.SerializedName("OTHER") OTHER("Контроль")
 }
 
 data class CurriculumSubject(

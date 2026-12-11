@@ -87,8 +87,9 @@ class CurriculumViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.value = CurriculumUiState.NotLoggedIn
             return
         }
-        val cached = repository.getCachedCurriculum()
-        if (cached != null) {
+        // Чтение и парсинг кэша — на IO: конструктор VM создаётся на main при первой композиции.
+        viewModelScope.launch(Dispatchers.IO) {
+            val cached = repository.getCachedCurriculum() ?: return@launch
             val chosenTermNum = cached.firstOrNull { it.isCurrent }?.termNum
                 ?: cached.firstOrNull()?.termNum
                 ?: 0
@@ -99,10 +100,8 @@ class CurriculumViewModel(application: Application) : AndroidViewModel(applicati
                 isRefreshing = false
             )
             // История пишется в SQLite в фоне: показ кэша не должен ждать диск.
-            viewModelScope.launch(Dispatchers.IO) {
-                historyRepository.onCurriculumFetched(cached)
-                _weeklyGains.value = historyRepository.weeklyGains()
-            }
+            historyRepository.onCurriculumFetched(cached)
+            _weeklyGains.value = historyRepository.weeklyGains()
         }
         // If no cache and logged in, stay in Loading — user will refresh
     }
