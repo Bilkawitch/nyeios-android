@@ -18,9 +18,43 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.4.6",
+                releaseDate = "11.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Чуть оптимизировал поиск преподавателя.",
+                                "Slightly optimized Teacher Search."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("УВЕДОМЛЕНИЯ", "NOTIFICATIONS"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Починил уведомления.",
+                                "Fixed notifications."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("РАСПИСАНИЕ", "SCHEDULE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Добавил трекер прогресса пары и перемены: внизу карточки пары — полоса прогресса, сколько времени прошло и сколько осталось; до начала пары идёт отсчёт, завершённая пара остаётся на 100%, а прогресс перерыва после его конца исчезает полностью.",
+                                "Added a progress tracker for lessons and breaks: the bottom of a lesson card now shows a progress bar plus elapsed and remaining time; before a lesson it counts down to the start, a finished lesson stays at 100%, and a finished break's progress disappears completely."
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.4.5",
                 releaseDate = "10.12.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("БРС", "GRADES"),
