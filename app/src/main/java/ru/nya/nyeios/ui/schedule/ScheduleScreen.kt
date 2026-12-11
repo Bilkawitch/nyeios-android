@@ -151,6 +151,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 data class ScheduleActiveNoteLesson(
     val dateString: String,
@@ -611,7 +612,8 @@ fun ScheduleScreen(
                                             val prevLesson = lessons[index - 1]
                                             ScheduleTransferItem(
                                                 prevLesson = prevLesson,
-                                                nextLesson = lesson
+                                                nextLesson = lesson,
+                                                isToday = isDayToday
                                             )
                                         }
 
@@ -1036,7 +1038,8 @@ private fun RowScope.RemindersActionTab(
 fun ScheduleTransferItem(
     prevLesson: LessonItem,
     nextLesson: LessonItem,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isToday: Boolean = false
 ) {
     val breakMinutes = remember(prevLesson.time, nextLesson.time) {
         LessonTimeUtils.computeBreakMinutes(prevLesson.time, nextLesson.time)
@@ -1085,10 +1088,40 @@ fun ScheduleTransferItem(
         breakStr
     }
 
-    Row(
+    // Прогресс перерыва: виден только пока перерыв идёт, завершился — исчезает полностью.
+    val breakProgress by produceState<LessonProgressInfo?>(
+        initialValue = LessonTimeUtils.computeBreakProgress(prevLesson.time, nextLesson.time, isToday),
+        key1 = prevLesson.time,
+        key2 = nextLesson.time,
+        key3 = isToday
+    ) {
+        value = LessonTimeUtils.computeBreakProgress(prevLesson.time, nextLesson.time, isToday)
+        if (isToday) {
+            while (true) {
+                delay(1000L)
+                value = LessonTimeUtils.computeBreakProgress(prevLesson.time, nextLesson.time, isToday)
+            }
+        }
+    }
+    val animatedBreakProgress by animateFloatAsState(
+        targetValue = if (LessonTimeUtils.isBreakProgressVisible(breakProgress)) {
+            breakProgress?.progress ?: 0f
+        } else {
+            0f
+        },
+        animationSpec = UiPreferencesManager.gated(tween(durationMillis = 500)),
+        label = "break_progress"
+    )
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 20.dp)
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1111,6 +1144,56 @@ fun ScheduleTransferItem(
             letterSpacing = 1.1.sp,
             color = ru.nya.nyeios.ui.theme.NierDim
         )
+    }
+    if (LessonTimeUtils.isBreakProgressVisible(breakProgress)) {
+        val info = breakProgress
+        val percent = ((info?.progress ?: 0f) * 100).roundToInt()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 30.dp, end = 8.dp, top = 3.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(ru.nya.nyeios.ui.theme.NierAmber.copy(alpha = 0.25f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedBreakProgress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(ru.nya.nyeios.ui.theme.NierAmber)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.lesson_progress_elapsed_fmt, info?.elapsedText.orEmpty()),
+                    fontSize = 9.sp,
+                    fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
+                    color = ru.nya.nyeios.ui.theme.NierDim
+                )
+                Text(
+                    text = "$percent%",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
+                    color = ru.nya.nyeios.ui.theme.NierAmber
+                )
+                Text(
+                    text = stringResource(R.string.lesson_progress_remaining_fmt, info?.remainingText.orEmpty()),
+                    fontSize = 9.sp,
+                    fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
+                    color = ru.nya.nyeios.ui.theme.NierDim
+                )
+            }
+        }
+    }
     }
 }
 
@@ -1393,13 +1476,49 @@ fun LessonCard(
                 }
             }
 
-            // Bottom Progress bar for ongoing lesson
-            if (isOngoing && animatedProgress > 0f) {
+            // Bottom progress: будущая пара сегодня — 0% и «до начала: …», идущая — живой
+            // процент, завершённая — полные 100%. Не сегодняшние пары прогресс не показывают.
+            if (LessonTimeUtils.isLessonProgressVisible(progressInfo)) {
+                val info = progressInfo
+                val percent = ((info?.progress ?: animatedProgress) * 100).roundToInt()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.lesson_progress_elapsed_fmt, info?.elapsedText.orEmpty()),
+                        fontSize = 9.5.sp,
+                        fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
+                        color = ru.nya.nyeios.ui.theme.selectionAccent()
+                    )
+                    Text(
+                        text = "$percent%",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
+                        color = ru.nya.nyeios.ui.theme.selectionAccent()
+                    )
+                    Text(
+                        text = when {
+                            info?.isFinished == true -> stringResource(R.string.lesson_finished)
+                            // У будущей пары remainingText уже готовый: «До начала: …».
+                            info?.isUpcoming == true -> info.remainingText
+                            else -> stringResource(R.string.lesson_progress_remaining_fmt, info?.remainingText.orEmpty())
+                        },
+                        fontSize = 9.5.sp,
+                        fontFamily = ru.nya.nyeios.ui.theme.ShareTechMonoFamily,
+                        color = ru.nya.nyeios.ui.theme.selectionAccent()
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp)
-                        .background(ru.nya.nyeios.ui.theme.NierGreen.copy(alpha = 0.2f))
+                        .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                        .height(4.dp)
+                        .background(ru.nya.nyeios.ui.theme.NierGreen.copy(alpha = 0.25f))
                 ) {
                     Box(
                         modifier = Modifier

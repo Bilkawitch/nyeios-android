@@ -279,6 +279,8 @@
     <string name="lesson_pair_fmt">ПАРА %1$s</string>
     <string name="lesson_left_min_fmt">ОСТАЛОСЬ %1$d МИН</string>
     <string name="lesson_left_sec_fmt">ОСТАЛОСЬ %1$d С</string>
+    <string name="lesson_progress_elapsed_fmt">прошло %1$s</string>
+    <string name="lesson_progress_remaining_fmt">осталось %1$s</string>
     <string name="lesson_room_prefix">ауд. %1$s</string>
     <string name="lesson_scope_stream">ПОТОК</string>
     <string name="lesson_scope_group">ГРУППА</string>

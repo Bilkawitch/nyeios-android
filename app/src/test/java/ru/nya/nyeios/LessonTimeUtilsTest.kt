@@ -91,6 +91,136 @@ class LessonTimeUtilsTest {
         assertNull(info)
     }
 
+    // ---------- Break progress (ScheduleTransferItem) ----------
+
+    @Test
+    fun testComputeBreakProgress_duringBreak() {
+        val info = LessonTimeUtils.computeBreakProgress(
+            previousTimeStr = "08:30 - 10:00",
+            nextTimeStr = "10:15 - 11:45",
+            isToday = true,
+            now = LocalTime.of(10, 5)
+        )
+
+        assertNotNull(info)
+        assertTrue(info!!.isOngoing)
+        assertFalse(info.isFinished)
+        assertFalse(info.isUpcoming)
+        assertEquals(1f / 3f, info.progress, 0.001f)
+        assertEquals(300L, info.elapsedSeconds)
+        assertEquals(600L, info.remainingSeconds)
+        assertEquals("5 мин 0 с", info.elapsedText)
+        assertEquals("10 мин 0 с", info.remainingText)
+    }
+
+    @Test
+    fun testComputeBreakProgress_atBreakStart() {
+        val info = LessonTimeUtils.computeBreakProgress(
+            previousTimeStr = "08:30 - 10:00",
+            nextTimeStr = "10:15 - 11:45",
+            isToday = true,
+            now = LocalTime.of(10, 0)
+        )
+
+        assertNotNull(info)
+        assertTrue(info!!.isOngoing)
+        assertEquals(0.0f, info.progress, 0.001f)
+        assertEquals(0L, info.elapsedSeconds)
+        assertEquals(900L, info.remainingSeconds)
+    }
+
+    @Test
+    fun testComputeBreakProgress_beforeBreakIsUpcoming() {
+        val info = LessonTimeUtils.computeBreakProgress(
+            previousTimeStr = "08:30 - 10:00",
+            nextTimeStr = "10:15 - 11:45",
+            isToday = true,
+            now = LocalTime.of(9, 0)
+        )
+
+        assertNotNull(info)
+        assertFalse(info!!.isOngoing)
+        assertTrue(info.isUpcoming)
+        assertFalse(info.isFinished)
+        assertEquals(0.0f, info.progress, 0.001f)
+    }
+
+    @Test
+    fun testComputeBreakProgress_afterBreakIsFinished() {
+        val info = LessonTimeUtils.computeBreakProgress(
+            previousTimeStr = "08:30 - 10:00",
+            nextTimeStr = "10:15 - 11:45",
+            isToday = true,
+            now = LocalTime.of(10, 15)
+        )
+
+        assertNotNull(info)
+        assertFalse(info!!.isOngoing)
+        assertTrue(info!!.isFinished)
+        assertEquals(1.0f, info.progress, 0.001f)
+        assertEquals(0L, info.remainingSeconds)
+    }
+
+    @Test
+    fun testComputeBreakProgress_notTodayReturnsNull() {
+        val info = LessonTimeUtils.computeBreakProgress(
+            previousTimeStr = "08:30 - 10:00",
+            nextTimeStr = "10:15 - 11:45",
+            isToday = false,
+            now = LocalTime.of(10, 5)
+        )
+
+        assertNull(info)
+    }
+
+    @Test
+    fun testComputeBreakProgress_noGapOrInvalidTimesReturnNull() {
+        // Back-to-back lessons: no break interval at all.
+        assertNull(
+            LessonTimeUtils.computeBreakProgress("08:30 - 10:00", "10:00 - 11:30", true, LocalTime.of(10, 0))
+        )
+        // Overlapping lessons.
+        assertNull(
+            LessonTimeUtils.computeBreakProgress("08:30 - 10:00", "09:45 - 11:15", true, LocalTime.of(10, 0))
+        )
+        // Unparsable times.
+        assertNull(
+            LessonTimeUtils.computeBreakProgress("мусор", "10:15 - 11:45", true, LocalTime.of(10, 5))
+        )
+        assertNull(
+            LessonTimeUtils.computeBreakProgress("08:30 - 10:00", "мусор", true, LocalTime.of(10, 5))
+        )
+    }
+
+    // ---------- Visibility policy: lessons keep 100%, breaks disappear ----------
+
+    @Test
+    fun testLessonProgressVisible_upcomingOngoingAndFinished() {
+        val ongoing = LessonTimeUtils.computeLessonProgress("08:30 - 10:00", true, LocalTime.of(9, 0))
+        val finished = LessonTimeUtils.computeLessonProgress("08:30 - 10:00", true, LocalTime.of(10, 0))
+        val upcoming = LessonTimeUtils.computeLessonProgress("08:30 - 10:00", true, LocalTime.of(8, 0))
+        val notToday = LessonTimeUtils.computeLessonProgress("08:30 - 10:00", false, LocalTime.of(9, 0))
+
+        assertTrue(LessonTimeUtils.isLessonProgressVisible(ongoing))
+        assertTrue(LessonTimeUtils.isLessonProgressVisible(finished))
+        // Будущая пара сегодня: футер виден с отсчётом «до начала».
+        assertTrue(LessonTimeUtils.isLessonProgressVisible(upcoming))
+        assertFalse(LessonTimeUtils.isLessonProgressVisible(notToday))
+        assertFalse(LessonTimeUtils.isLessonProgressVisible(null))
+    }
+
+    @Test
+    fun testBreakProgressVisible_onlyWhileBreakRuns() {
+        val ongoing = LessonTimeUtils.computeBreakProgress("08:30 - 10:00", "10:15 - 11:45", true, LocalTime.of(10, 5))
+        val finished = LessonTimeUtils.computeBreakProgress("08:30 - 10:00", "10:15 - 11:45", true, LocalTime.of(10, 20))
+        val upcoming = LessonTimeUtils.computeBreakProgress("08:30 - 10:00", "10:15 - 11:45", true, LocalTime.of(9, 0))
+
+        assertTrue(LessonTimeUtils.isBreakProgressVisible(ongoing))
+        assertFalse(LessonTimeUtils.isBreakProgressVisible(finished))
+        assertFalse(LessonTimeUtils.isBreakProgressVisible(upcoming))
+        assertFalse(LessonTimeUtils.isBreakProgressVisible(null))
+    }
+
     @Test
     fun testFormatLessonDuration() {
         assertEquals("0 с", LessonTimeUtils.formatLessonDuration(0))
