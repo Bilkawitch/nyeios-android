@@ -291,6 +291,9 @@ class MainActivity : ComponentActivity() {
                         mutableStateOf(ReminderPermissions.notificationsEnabled(context))
                     }
                     var notificationPermissionBannerDismissed by rememberSaveable { mutableStateOf(false) }
+                    // Debug-триггер плашки: am start --ez nyeios_debug_show_notif_perm_banner true
+                    val debugForceNotificationPermissionBanner = BuildConfig.DEBUG &&
+                        intent?.getBooleanExtra("nyeios_debug_show_notif_perm_banner", false) == true
                     var showAutoUpdateSheet by rememberSaveable { mutableStateOf(false) }
         var showDebugHistory by rememberSaveable {
             mutableStateOf(
@@ -306,11 +309,14 @@ class MainActivity : ComponentActivity() {
                     val isOnboardingActive by onboardingViewModel.isActive.collectAsState()
                     val onboardingStepIndex by onboardingViewModel.currentStepIndex.collectAsState()
                     val hasPendingUpdate = updateUiState is UpdateUiState.Dismissed
-                    val showNotificationPermissionBanner = shouldShowNotificationPermissionBanner(
-                        isLoggedIn = authSession.isLoggedIn,
-                        notificationsEnabled = notificationsEnabled,
-                        dismissedThisSession = notificationPermissionBannerDismissed
-                    ) && !isOnboardingActive
+                    val showNotificationPermissionBanner = !isOnboardingActive &&
+                        !notificationPermissionBannerDismissed &&
+                        (debugForceNotificationPermissionBanner ||
+                            shouldShowNotificationPermissionBanner(
+                                isLoggedIn = authSession.isLoggedIn,
+                                notificationsEnabled = notificationsEnabled,
+                                dismissedThisSession = notificationPermissionBannerDismissed
+                            ))
                     val isNycModern = ru.nya.nyeios.ui.theme.ThemeManager.currentTheme ==
                         ru.nya.nyeios.ui.theme.NierThemeMode.NYC_MODERN
 
@@ -1215,7 +1221,8 @@ class MainActivity : ComponentActivity() {
                             // Covers the entire content area (below TopAppBar, above BottomBar).
                             // NetworkLogsBottomSheet is still accessible via the title tap.
                             if (!authSession.isLoggedIn &&
-                                !(BuildConfig.DEBUG && DebugHistoryFlags.fakeCurriculum)
+                                !(BuildConfig.DEBUG && DebugHistoryFlags.fakeCurriculum) &&
+                                !debugForceNotificationPermissionBanner
                             ) {
                                 if (isNycModern) {
                                     NycLoginGate(
