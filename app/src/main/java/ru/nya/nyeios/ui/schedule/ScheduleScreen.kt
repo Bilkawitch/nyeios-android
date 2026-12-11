@@ -1045,7 +1045,8 @@ fun ScheduleTransferItem(
         LessonTimeUtils.computeBreakMinutes(prevLesson.time, nextLesson.time)
     } ?: 10L
 
-    val routeInfo = remember(prevLesson.room, nextLesson.room) {
+    val mapReady by FloorMapRepository.initializedState.collectAsState()
+    val routeInfo = remember(prevLesson.room, nextLesson.room, mapReady) {
         if (prevLesson.room.isNotBlank() && nextLesson.room.isNotBlank()) {
             val fromRoom = FloorMapRepository.findRoom(prevLesson.room)
             val toRoom = FloorMapRepository.findRoom(nextLesson.room)
@@ -1438,7 +1439,8 @@ fun LessonCard(
                                     lesson.room.contains("ДОТ", ignoreCase = true) ||
                                     lesson.room.contains("ЭОР", ignoreCase = true)
 
-                            val roomObj = remember(lesson.room) { FloorMapRepository.findRoom(lesson.room) }
+                            val mapReady by FloorMapRepository.initializedState.collectAsState()
+                            val roomObj = remember(lesson.room, mapReady) { FloorMapRepository.findRoom(lesson.room) }
                             val floorChar = stringResource(R.string.map_floor_label).take(1)
                             val roomBadgeText = if (roomObj != null && !isDotRoom) {
                                 "${lesson.room} / ${roomObj.floor}$floorChar"

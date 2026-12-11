@@ -5,6 +5,12 @@ import androidx.compose.ui.geometry.Offset
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 object FloorMapRepository {
 
@@ -30,21 +36,21 @@ object FloorMapRepository {
 
     private var initialized = false
 
-    @Volatile
-    private var appContextRef: Context? = null
+    private val _initializedState = MutableStateFlow(false)
 
     /**
-     * Запоминает applicationContext без парсинга (вызывается из Application.onCreate).
-     * Карты парсятся лениво при первом реальном чтении (findRoom, getRoomsForFloor…),
-     * а не на холодном старте: большинство сессий карту вообще не открывает.
+     * Готовность карт для UI: `findRoom` и прочие чтения вызываются из композиции
+     * расписания, поэтому синхронно парсить здесь нельзя — до готовности чтения
+     * возвращают null/empty/defaults, а собравшиеся на [initializedState] карточки
+     * перекомпонуются, когда парсинг на IO завершится.
      */
-    fun attachContext(context: Context) {
-        if (appContextRef == null) appContextRef = context.applicationContext
-    }
+    val initializedState: StateFlow<Boolean> = _initializedState.asStateFlow()
 
-    private fun ensureInitialized() {
-        if (!initialized) {
-            appContextRef?.let { initialize(it) }
+    /** Однократный фоновый парсинг (вызывается из Application.onCreate). */
+    fun kickInitializeAsync(context: Context) {
+        if (initialized) return
+        CoroutineScope(Dispatchers.IO).launch {
+            initialize(context.applicationContext)
         }
     }
 
@@ -78,6 +84,7 @@ object FloorMapRepository {
             applyBaselineMap(json)
         }
         initialized = true
+        _initializedState.value = true
     }
 
     /** Test/preview entry point that takes map JSON directly instead of assets. */
@@ -87,6 +94,7 @@ object FloorMapRepository {
         floor3Json?.let { applyBaselineMap(it) }
         floor4Json?.let { applyBaselineMap(it) }
         initialized = true
+        _initializedState.value = true
     }
 
     fun isInitialized(): Boolean = initialized
@@ -161,27 +169,22 @@ object FloorMapRepository {
     }
 
     fun getMapData(floor: Int): FloorMapData? {
-        ensureInitialized()
         return maps[floor]
     }
 
     fun getMapWidth(floor: Int): Float {
-        ensureInitialized()
         return maps[floor]?.width ?: defaultWidth(floor)
     }
 
     fun getMapHeight(floor: Int): Float {
-        ensureInitialized()
         return maps[floor]?.height ?: defaultHeight(floor)
     }
 
     fun getStairsForFloor(floor: Int): List<FloorStairs> {
-        ensureInitialized()
         return maps[floor]?.stairs.orEmpty()
     }
 
     fun getCorridors(floor: Int): FloorCorridors? {
-        ensureInitialized()
         return maps[floor]?.corridors
     }
 
@@ -192,7 +195,6 @@ object FloorMapRepository {
         if (floor == 3) FLOOR_3_DEFAULT_HEIGHT else FLOOR_4_DEFAULT_HEIGHT
 
     private fun stairsPoint(floor: Int, id: String, fallbackX: Float, fallbackY: Float): Offset {
-        ensureInitialized()
         val stairs = maps[floor]?.stairs?.firstOrNull { it.id.equals(id, ignoreCase = true) }
         return if (stairs != null) Offset(stairs.x, stairs.y) else Offset(fallbackX, fallbackY)
     }
@@ -297,12 +299,10 @@ object FloorMapRepository {
     }
 
     fun getRoomsForFloor(floor: Int): List<FloorRoom> {
-        ensureInitialized()
         return maps[floor]?.rooms.orEmpty()
     }
 
     fun findRoom(query: String): FloorRoom? {
-        ensureInitialized()
         val normalized = normalizeRoomQuery(query)
         if (normalized.isEmpty()) return null
 
@@ -341,13 +341,11 @@ object FloorMapRepository {
     }
 
     fun getCorridorY(floor: Int): Float {
-        ensureInitialized()
         return maps[floor]?.corridors?.horizontalY
             ?: if (floor == 3) FLOOR_3_CORRIDOR_Y else FLOOR_4_CORRIDOR_Y
     }
 
     fun getCorridorX(floor: Int): Float {
-        ensureInitialized()
         return maps[floor]?.corridors?.verticalX
             ?: if (floor == 3) FLOOR_3_CORRIDOR_X else FLOOR_4_CORRIDOR_X
     }

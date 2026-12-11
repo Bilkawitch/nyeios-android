@@ -12,8 +12,8 @@ import ru.nya.nyeios.ui.language.LanguageManager
  *   без `Activity`, поэтому локаль нужно выставлять здесь, а не в `MainActivity`.
  * - [FloorMapRepository]: поэтажные карты читаются из asset-файлов `floor_<n>_map.json`
  *   (плюс PNG-подложка `floor_<n>`), поэтому правка плана больше не требует изменения кода.
- *   Здесь только запоминается контекст: парсинг лениво при первом чтении карт
- *   (большинство сессий карту не открывает, IO-шторм на старте не нужен).
+ *   Парсинг kicked на IO из этого onCreate; чтения карт до готовности возвращают
+ *   null/defaults и не блокируют первый кадр (см. FloorMapRepository).
  * - [Configuration.Provider]: WorkManager инициализируется on-demand при первом
  *   `getInstance` (инициализатор из манифеста вырезан) — БД WorkManager не платится на старте.
  */
@@ -26,6 +26,6 @@ class NyEiosApp : Application(), Configuration.Provider {
         super.onCreate()
         LanguageManager.init(this)
         LanguageManager.applyProcessLocale()
-        FloorMapRepository.attachContext(this)
+        FloorMapRepository.kickInitializeAsync(this)
     }
 }
