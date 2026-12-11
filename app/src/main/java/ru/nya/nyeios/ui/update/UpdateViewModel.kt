@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +34,15 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     /** Вызывается при старте MainActivity. Запускает проверку в фоне. */
     fun checkForUpdate() {
         viewModelScope.launch(Dispatchers.IO) {
-            val info = repo.checkForUpdate() ?: return@launch
-            _uiState.value = UpdateUiState.UpdateAvailable(info)
+            var info = repo.checkForUpdate()
+            if (info == null) {
+                // При холодном старте сеть может быть ещё недоступна — одна повторная попытка.
+                delay(3_000)
+                info = repo.checkForUpdate()
+            }
+            if (info != null) {
+                _uiState.value = UpdateUiState.UpdateAvailable(info)
+            }
         }
     }
 
