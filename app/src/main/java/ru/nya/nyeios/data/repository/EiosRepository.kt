@@ -65,7 +65,9 @@ import javax.net.ssl.X509TrustManager
 class EiosRepository(private val context: Context) {
 
     private val gson = Gson()
-    private val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+    // Лениво: MasterKeys.getOrCreate ходит в AndroidKeystore (IPC) и не должен
+    // выполняться в конструкторе репозитория на main thread при холодном старте.
+    private val masterKeyAlias by lazy { MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC) }
 
     private val securePrefs by lazy {
         try {
@@ -89,13 +91,48 @@ class EiosRepository(private val context: Context) {
     val isFeedSyncing: Boolean get() = _feedSyncProgress.value.isSyncing
     private val activeFeedCall = AtomicReference<okhttp3.Call?>(null)
 
-    private val _authSession = MutableStateFlow(loadAuthSession())
+    /**
+     * Несекретный флаг логина в общем «горячем» prefs: по нему первый кадр решает,
+     * показывать ли кэш, не трогая Keystore/Tink. Сам токен лежит в encrypted prefs
+     * и поднимается лениво на IO (см. [loadSecureSessionOnce]).
+     */
+    private val hotPrefs by lazy {
+        context.getSharedPreferences(HOT_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    @Volatile
+    private var sessionLoaded = false
+    private val sessionLoadLock = Any()
+
+    private fun initialAuthSession(): AuthSession {
+        val prefs = hotPrefs
+        if (prefs.contains(KEY_IS_LOGGED_IN)) {
+            val logged = prefs.getBoolean(KEY_IS_LOGGED_IN, false)
+            return AuthSession(isLoggedIn = logged, authSource = if (logged) "saved" else "none")
+        }
+        // Ключ отсутствует: либо чистая установка, либо миграция со старой версии.
+        // Наличие файла encrypted prefs проверяем по диску, сам файл не открываем.
+        val secureFileExists = listOf("nyeios_secure_prefs", "nyeios_secure_prefs_fallback").any { name ->
+            val dir = context.filesDir.parentFile ?: return@any false
+            File(dir, "shared_prefs/$name.xml").exists()
+        }
+        return if (secureFileExists) {
+            // Токен поднимем на IO при первом запросе; флаг зафиксирует loadSecureSessionOnce.
+            AuthSession(isLoggedIn = true, authSource = "migration")
+        } else {
+            prefs.edit().putBoolean(KEY_IS_LOGGED_IN, false).apply()
+            AuthSession()
+        }
+    }
+
+    private val _authSession = MutableStateFlow(initialAuthSession())
     val authSession: StateFlow<AuthSession> = _authSession.asStateFlow()
 
-    private val _userProfile = MutableStateFlow(loadUserProfile())
+    // Профиль и время синхронизации наполняются в loadSecureSessionOnce (IO).
+    private val _userProfile = MutableStateFlow(UserProfile())
     val userProfile: StateFlow<UserProfile> = _userProfile.asStateFlow()
 
-    private val _lastSyncTime = MutableStateFlow(securePrefs.getLong("last_sync_timestamp", 0L))
+    private val _lastSyncTime = MutableStateFlow(0L)
     val lastSyncTime: StateFlow<Long> = _lastSyncTime.asStateFlow()
 
     fun updateLastSyncTime() {
@@ -128,6 +165,9 @@ class EiosRepository(private val context: Context) {
                 "Ошибка со стороны сервера... или вашего интернета. Сайт никак не отреагировал",
                 "Server-side error... or your own connection. The site did not respond at all"
             )
+
+        const val HOT_PREFS_NAME = "nyeios_hot_prefs"
+        const val KEY_IS_LOGGED_IN = "is_logged_in"
 
         @Volatile
         private var INSTANCE: EiosRepository? = null
@@ -334,6 +374,66 @@ class EiosRepository(private val context: Context) {
             .build()
     }
 
+    /**
+     * Одноразово поднимает сессию, профиль и время синхронизации из
+     * EncryptedSharedPreferences. Вызывать только с фоновых потоков: первый
+     * доступ к Keystore/Tink дорог на main. Битый/пустой токен при этом
+     * сбрасывает несекретный флаг — UI уходит в NotLoggedIn.
+     */
+    private fun loadSecureSessionOnce() {
+        if (sessionLoaded) return
+        synchronized(sessionLoadLock) {
+            if (sessionLoaded) return
+            try {
+                val session = loadAuthSession()
+                _authSession.value = session
+                _userProfile.value = loadUserProfile()
+                _lastSyncTime.value = securePrefs.getLong("last_sync_timestamp", 0L)
+                hotPrefs.edit().putBoolean(KEY_IS_LOGGED_IN, session.isLoggedIn).apply()
+            } catch (e: Exception) {
+                _authSession.value = AuthSession()
+                _userProfile.value = UserProfile()
+                _lastSyncTime.value = 0L
+                hotPrefs.edit().putBoolean(KEY_IS_LOGGED_IN, false).apply()
+            } finally {
+                sessionLoaded = true
+            }
+        }
+    }
+
+    /**
+     * Фоновая догрузка сессии ПОСЛЕ отдачи кэша: TTFD не ждёт Keystore/Tink,
+     * а профиль/lastSyncTime подтягиваются async и UI не мигает пустотой.
+     * Перед сетевым запросом сессия поднимается синхронно (см. вызовы в IO-телах).
+     */
+    private fun kickSecureSessionLoad() {
+        if (sessionLoaded) return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            loadSecureSessionOnce()
+        }
+    }
+
+    /** Сервер отверг сессию (401): забываем токен и уводим UI в NotLoggedIn. Только с IO. */
+    private fun invalidateSession() {
+        synchronized(sessionLoadLock) {
+            sessionLoaded = true
+            _authSession.value = AuthSession()
+            _userProfile.value = UserProfile()
+            _lastSyncTime.value = 0L
+            try {
+                securePrefs.edit()
+                    .remove("user_login")
+                    .remove("user_password")
+                    .remove("user_cookies")
+                    .apply()
+            } catch (e: Exception) {
+                // ignore: память уже сброшена
+            }
+        }
+        hotPrefs.edit().putBoolean(KEY_IS_LOGGED_IN, false).apply()
+        cookieStore.clear()
+    }
+
     private fun loadAuthSession(): AuthSession {
         val username = securePrefs.getString("user_login", "") ?: ""
         val cookies = securePrefs.getString("user_cookies", "") ?: ""
@@ -406,6 +506,7 @@ class EiosRepository(private val context: Context) {
     }
 
     private fun getActiveCookies(): String {
+        loadSecureSessionOnce()
         val session = _authSession.value
         return session.cookies.ifEmpty {
             val u = securePrefs.getString("user_login", "") ?: ""
@@ -472,11 +573,15 @@ class EiosRepository(private val context: Context) {
                 val html = response.body?.string().orEmpty()
                 if (hasSession || response.code in 300..399) {
                     val cookieStr = collectedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-                    securePrefs.edit()
-                        .putString("user_login", username)
-                        .putString("user_password", pass)
-                        .putString("user_cookies", cookieStr)
-                        .apply()
+                    // Запись токена сериализована sessionLoadLock с очисткой при логауте:
+                    // хвост IO-удаления не сотрёт свежесохранённую сессию.
+                    synchronized(sessionLoadLock) {
+                        securePrefs.edit()
+                            .putString("user_login", username)
+                            .putString("user_password", pass)
+                            .putString("user_cookies", cookieStr)
+                            .apply()
+                    }
 
                     // Synchronize collected cookies directly into in-memory cookieStore
                     for ((k, v) in collectedCookies) {
@@ -502,7 +607,11 @@ class EiosRepository(private val context: Context) {
                         isLoggedIn = true,
                         authSource = "saved"
                     )
-                    _authSession.value = newSession
+                    synchronized(sessionLoadLock) {
+                        _authSession.value = newSession
+                        sessionLoaded = true
+                    }
+                    hotPrefs.edit().putBoolean(KEY_IS_LOGGED_IN, true).apply()
 
                     NetworkLogger.logSuccess(
                         tag = "AUTH",
@@ -541,18 +650,34 @@ class EiosRepository(private val context: Context) {
     }
 
     fun logout() {
-        securePrefs.edit()
-            .remove("user_login")
-            .remove("user_password")
-            .remove("user_cookies")
-            .remove("profile_name")
-            .remove("profile_user_id")
-            .remove("profile_currid")
-            .apply()
-
+        // Память и несекретный флаг сбрасываем сразу (поток может быть main),
+        // зашифрованный файл чистим на IO — Keystore с main не дёргаем.
+        synchronized(sessionLoadLock) {
+            sessionLoaded = true
+            _authSession.value = AuthSession()
+            _userProfile.value = UserProfile()
+            _lastSyncTime.value = 0L
+        }
+        hotPrefs.edit().putBoolean(KEY_IS_LOGGED_IN, false).apply()
         cookieStore.clear()
-        _authSession.value = AuthSession()
-        _userProfile.value = UserProfile()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            // Тот же лок, что у записи токена при логине: «вышел → тут же вошёл»
+            // не даст этому удалению стереть свежую сессию.
+            synchronized(sessionLoadLock) {
+                try {
+                    securePrefs.edit()
+                        .remove("user_login")
+                        .remove("user_password")
+                        .remove("user_cookies")
+                        .remove("profile_name")
+                        .remove("profile_user_id")
+                        .remove("profile_currid")
+                        .apply()
+                } catch (e: Exception) {
+                    // ignore: сессия в памяти и флаг уже сброшены
+                }
+            }
+        }
     }
 
     fun getWeekDates(offsetWeeks: Int): Pair<String, String> {
@@ -565,6 +690,8 @@ class EiosRepository(private val context: Context) {
     }
 
     suspend fun getSchedule(offsetWeeks: Int, forceNetwork: Boolean = false): Result<WeekSchedule> = withContext(Dispatchers.IO) {
+        // Сессию НЕ поднимаем до кэша: отдаём пары сразу, токен — перед сетью (шаг 3)
+        // или фоново после кэша (kickSecureSessionLoad), чтобы профиль не мигал пустотой.
         val (startD, endD) = getWeekDates(offsetWeeks)
         val cacheFile = File(context.cacheDir, "schedule_${startD}_${endD}.json")
 
@@ -574,6 +701,7 @@ class EiosRepository(private val context: Context) {
                 val json = cacheFile.readText()
                 val cached = gson.fromJson(json, WeekSchedule::class.java)
                 if (cached != null) {
+                    kickSecureSessionLoad()
                     return@withContext Result.success(sanitizeCachedSchedule(cached.copy(offsetWeeks = offsetWeeks)))
                 }
             } catch (e: Exception) {
@@ -588,6 +716,7 @@ class EiosRepository(private val context: Context) {
                 val cached = gson.fromJson(json, WeekSchedule::class.java)
                 if (cached != null) {
                     NetworkLogger.logInfo("SCHEDULE", AppLocale.pick("Идёт синхронизация ленты: расписание отдано из кэша", "Feed sync in progress: schedule served from cache"))
+                    kickSecureSessionLoad()
                     return@withContext Result.success(sanitizeCachedSchedule(cached.copy(offsetWeeks = offsetWeeks)))
                 }
             } catch (e: Exception) {
@@ -597,6 +726,7 @@ class EiosRepository(private val context: Context) {
 
         // 3. Fetch from network
         return@withContext networkMutex.withLock {
+            loadSecureSessionOnce()
             val (startDCurrent, endDCurrent) = getWeekDates(offsetWeeks)
             val currentCacheFile = File(context.cacheDir, "schedule_${startDCurrent}_${endDCurrent}.json")
             val url = "https://eios.gukolomna.ru/eios/contacts/timetable/?startDate=$startDCurrent&endDate=$endDCurrent"
@@ -607,6 +737,10 @@ class EiosRepository(private val context: Context) {
             try {
                 val response = okHttpClient.newCall(reqBuilder.build()).execute()
                 if (!response.isSuccessful) {
+                    if (response.code == 401) {
+                        invalidateSession()
+                        return@withLock Result.failure(Exception(AppLocale.pick("Сессия завершена. Требуется авторизация в ЭИОС.", "Session expired. Authorization in EIOS is required.")))
+                    }
                     if (currentCacheFile.exists()) {
                         val cached = gson.fromJson(currentCacheFile.readText(), WeekSchedule::class.java)
                         if (cached != null) return@withLock Result.success(sanitizeCachedSchedule(cached.copy(offsetWeeks = offsetWeeks)))
@@ -721,6 +855,7 @@ class EiosRepository(private val context: Context) {
         val listType = object : TypeToken<List<FeedPost>>() {}.type
 
         networkMutex.withLock {
+            loadSecureSessionOnce()
             val startTime = System.currentTimeMillis()
             var timerJob: kotlinx.coroutines.Job? = null
 
@@ -969,6 +1104,7 @@ class EiosRepository(private val context: Context) {
     }
 
     suspend fun getFeed(forceNetwork: Boolean = false): Result<List<FeedPost>> = withContext(Dispatchers.IO) {
+        // Как в getSchedule: кэш отдаём без Keystore, сессия — фоном или перед сетью (syncFeed).
         val cacheFile = File(context.cacheDir, "feed_cache.json")
         val listType = object : TypeToken<List<FeedPost>>() {}.type
 
@@ -978,6 +1114,7 @@ class EiosRepository(private val context: Context) {
                 val json = cacheFile.readText()
                 val cached: List<FeedPost>? = gson.fromJson(json, listType)
                 if (!cached.isNullOrEmpty()) {
+                    kickSecureSessionLoad()
                     return@withContext Result.success(cached)
                 }
             } catch (e: Exception) {
@@ -989,7 +1126,7 @@ class EiosRepository(private val context: Context) {
             return@withContext syncFeed()
         }
 
-        getCachedFeed()?.let { return@withContext Result.success(it) }
+        getCachedFeed()?.let { kickSecureSessionLoad(); return@withContext Result.success(it) }
         Result.success(emptyList())
     }
 
@@ -1031,6 +1168,8 @@ class EiosRepository(private val context: Context) {
     }
 
     suspend fun getCurriculum(forceNetwork: Boolean = false): Result<List<CurriculumTerm>> = withContext(Dispatchers.IO) {
+        // Как в getSchedule: кэш без Keystore; перед сетью сессия поднимается синхронно
+        // внутри networkMutex (оттуда читаются currid/userId профиля).
         val cacheFile = File(context.cacheDir, "curriculum_cache.json")
         val listType = object : TypeToken<List<CurriculumTerm>>() {}.type
 
@@ -1040,6 +1179,7 @@ class EiosRepository(private val context: Context) {
                 val json = cacheFile.readText()
                 val cached: List<CurriculumTerm>? = gson.fromJson(json, listType)
                 if (!cached.isNullOrEmpty()) {
+                    kickSecureSessionLoad()
                     return@withContext Result.success(cached)
                 }
             } catch (e: Exception) {
@@ -1054,6 +1194,7 @@ class EiosRepository(private val context: Context) {
                 val cached: List<CurriculumTerm>? = gson.fromJson(json, listType)
                 if (!cached.isNullOrEmpty()) {
                     NetworkLogger.logInfo("CURRICULUM", AppLocale.pick("Идёт синхронизация ленты: успеваемость отдана из кэша", "Feed sync in progress: curriculum served from cache"))
+                    kickSecureSessionLoad()
                     return@withContext Result.success(cached)
                 }
             } catch (e: Exception) {
@@ -1063,6 +1204,7 @@ class EiosRepository(private val context: Context) {
 
         // 3. Fetch from network
         return@withContext networkMutex.withLock {
+            loadSecureSessionOnce()
             val currid = _userProfile.value.currid
             val userId = _userProfile.value.userId
 

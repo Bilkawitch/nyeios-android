@@ -5,6 +5,13 @@ import androidx.compose.ui.geometry.Offset
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 object FloorMapRepository {
 
@@ -22,13 +29,35 @@ object FloorMapRepository {
     /** Assets are discovered by name, so a new floor only needs `floor_<n>_map.json`. */
     private val FLOOR_MAP_ASSET_REGEX = Regex("^floor_(\\d+)_map\\.json$")
 
-    /** Parsed floor maps keyed by floor number. */
-    private val maps = mutableMapOf<Int, FloorMapData>()
+    /**
+     * Parsed floor maps keyed by floor number — неизменяемый снапшот в StateFlow:
+     * публикация одной атомарной заменой (happens-before для читателей с IO и main),
+     * опубликованные коллекции никогда не мутируются.
+     */
+    private val _mapsSnapshot = MutableStateFlow<Map<Int, FloorMapData>>(emptyMap())
 
     /** Original asset JSON per floor, kept so [resetToDefaults] can drop runtime overrides. */
     private val baselineMapJson = mutableMapOf<Int, String>()
 
     private var initialized = false
+
+    private val _initializedState = MutableStateFlow(false)
+
+    /**
+     * Готовность карт для UI: `findRoom` и прочие чтения вызываются из композиции
+     * расписания, поэтому синхронно парсить здесь нельзя — до готовности чтения
+     * возвращают null/empty/defaults, а собравшиеся на [initializedState] карточки
+     * перекомпонуются, когда парсинг на IO завершится.
+     */
+    val initializedState: StateFlow<Boolean> = _initializedState.asStateFlow()
+
+    /** Однократный фоновый парсинг (вызывается из Application.onCreate). */
+    fun kickInitializeAsync(context: Context) {
+        if (initialized) return
+        CoroutineScope(Dispatchers.IO).launch {
+            initialize(context.applicationContext)
+        }
+    }
 
     // Stairs are read from the floor JSON; the constants below are legacy fallbacks.
     val STAIRS_4_WEST: Offset get() = stairsPoint(4, "west", 203.8f, 509.8f)
@@ -48,6 +77,7 @@ object FloorMapRepository {
      * Loads every `floor_<n>_map.json` from assets. Call once from [android.app.Application].
      * Safe to call multiple times.
      */
+    @Synchronized
     fun initialize(context: Context) {
         if (initialized) return
         val assets = context.applicationContext.assets
@@ -59,24 +89,27 @@ object FloorMapRepository {
             applyBaselineMap(json)
         }
         initialized = true
+        _initializedState.value = true
     }
 
     /** Test/preview entry point that takes map JSON directly instead of assets. */
     fun initializeForTests(floor3Json: String? = null, floor4Json: String? = null) {
-        maps.clear()
+        _mapsSnapshot.value = emptyMap()
         baselineMapJson.clear()
         floor3Json?.let { applyBaselineMap(it) }
         floor4Json?.let { applyBaselineMap(it) }
         initialized = true
+        _initializedState.value = true
     }
 
     fun isInitialized(): Boolean = initialized
 
+    @Synchronized
     private fun applyBaselineMap(json: String) {
         val map = parseMapFromJson(json) ?: return
         if (map.rooms.isEmpty()) return
         baselineMapJson[map.floor] = json
-        maps[map.floor] = map
+        _mapsSnapshot.update { it + (map.floor to map) }
     }
 
     /** Parses one whole floor map: rooms, corridors, stairs and canvas size. */
@@ -141,15 +174,25 @@ object FloorMapRepository {
         return result
     }
 
-    fun getMapData(floor: Int): FloorMapData? = maps[floor]
+    fun getMapData(floor: Int): FloorMapData? {
+        return _mapsSnapshot.value[floor]
+    }
 
-    fun getMapWidth(floor: Int): Float = maps[floor]?.width ?: defaultWidth(floor)
+    fun getMapWidth(floor: Int): Float {
+        return _mapsSnapshot.value[floor]?.width ?: defaultWidth(floor)
+    }
 
-    fun getMapHeight(floor: Int): Float = maps[floor]?.height ?: defaultHeight(floor)
+    fun getMapHeight(floor: Int): Float {
+        return _mapsSnapshot.value[floor]?.height ?: defaultHeight(floor)
+    }
 
-    fun getStairsForFloor(floor: Int): List<FloorStairs> = maps[floor]?.stairs.orEmpty()
+    fun getStairsForFloor(floor: Int): List<FloorStairs> {
+        return _mapsSnapshot.value[floor]?.stairs.orEmpty()
+    }
 
-    fun getCorridors(floor: Int): FloorCorridors? = maps[floor]?.corridors
+    fun getCorridors(floor: Int): FloorCorridors? {
+        return _mapsSnapshot.value[floor]?.corridors
+    }
 
     private fun defaultWidth(floor: Int): Float =
         if (floor == 3) FLOOR_3_DEFAULT_WIDTH else FLOOR_4_DEFAULT_WIDTH
@@ -158,7 +201,7 @@ object FloorMapRepository {
         if (floor == 3) FLOOR_3_DEFAULT_HEIGHT else FLOOR_4_DEFAULT_HEIGHT
 
     private fun stairsPoint(floor: Int, id: String, fallbackX: Float, fallbackY: Float): Offset {
-        val stairs = maps[floor]?.stairs?.firstOrNull { it.id.equals(id, ignoreCase = true) }
+        val stairs = _mapsSnapshot.value[floor]?.stairs?.firstOrNull { it.id.equals(id, ignoreCase = true) }
         return if (stairs != null) Offset(stairs.x, stairs.y) else Offset(fallbackX, fallbackY)
     }
 
@@ -247,30 +290,33 @@ object FloorMapRepository {
     }
 
     /** Applies a runtime map override (e.g. imported JSON); [resetToDefaults] reverts it. */
+    @Synchronized
     fun loadMapFromJson(jsonString: String): Boolean {
         val map = parseMapFromJson(jsonString) ?: return false
         if (map.rooms.isEmpty()) return false
-        maps[map.floor] = map
+        _mapsSnapshot.update { it + (map.floor to map) }
         return true
     }
 
+    @Synchronized
     fun resetToDefaults() {
-        maps.clear()
+        val rebuilt = mutableMapOf<Int, FloorMapData>()
         for (json in baselineMapJson.values) {
-            parseMapFromJson(json)?.let { maps[it.floor] = it }
+            parseMapFromJson(json)?.let { rebuilt[it.floor] = it }
         }
+        _mapsSnapshot.value = rebuilt
     }
 
     fun getRoomsForFloor(floor: Int): List<FloorRoom> {
-        return maps[floor]?.rooms.orEmpty()
+        return _mapsSnapshot.value[floor]?.rooms.orEmpty()
     }
 
     fun findRoom(query: String): FloorRoom? {
         val normalized = normalizeRoomQuery(query)
         if (normalized.isEmpty()) return null
 
-        val orderedFloors = if (normalized.startsWith("3")) maps.keys.sorted() else maps.keys.sortedDescending()
-        val allRooms = orderedFloors.flatMap { floor -> maps[floor]?.rooms.orEmpty() }
+        val orderedFloors = if (normalized.startsWith("3")) _mapsSnapshot.value.keys.sorted() else _mapsSnapshot.value.keys.sortedDescending()
+        val allRooms = orderedFloors.flatMap { floor -> _mapsSnapshot.value[floor]?.rooms.orEmpty() }
 
         allRooms.find { it.room.equals(normalized, ignoreCase = true) }?.let { return it }
 
@@ -303,22 +349,24 @@ object FloorMapRepository {
             .trim()
     }
 
-    fun getCorridorY(floor: Int): Float =
-        maps[floor]?.corridors?.horizontalY
+    fun getCorridorY(floor: Int): Float {
+        return _mapsSnapshot.value[floor]?.corridors?.horizontalY
             ?: if (floor == 3) FLOOR_3_CORRIDOR_Y else FLOOR_4_CORRIDOR_Y
+    }
 
-    fun getCorridorX(floor: Int): Float =
-        maps[floor]?.corridors?.verticalX
+    fun getCorridorX(floor: Int): Float {
+        return _mapsSnapshot.value[floor]?.corridors?.verticalX
             ?: if (floor == 3) FLOOR_3_CORRIDOR_X else FLOOR_4_CORRIDOR_X
+    }
 
     private fun hallwayX(floor: Int): Float =
-        maps[floor]?.corridors?.startX
+        _mapsSnapshot.value[floor]?.corridors?.startX
             ?: if (floor == 3) FLOOR_3_CORRIDOR_X else FLOOR_4_HALLWAY_X
 
     /** Corridor entry point for the room, resolved from its own floor map geometry. */
     private fun corridorPoint(room: FloorRoom): Offset {
         room.accessWaypoints.lastOrNull()?.let { return it }
-        val corridors = maps[room.floor]?.corridors
+        val corridors = _mapsSnapshot.value[room.floor]?.corridors
         val corrY = corridors?.horizontalY
             ?: if (room.floor == 3) FLOOR_3_CORRIDOR_Y else FLOOR_4_CORRIDOR_Y
         val corrX = corridors?.verticalX

@@ -18,9 +18,34 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
-                version = "0.4.6",
+                version = "0.4.7",
                 releaseDate = "11.12.2026",
                 isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("ПРОИЗВОДИТЕЛЬНОСТЬ", "PERFORMANCE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Оптимизация интерфейса и подгрузок: холодный старт ускорился примерно в четыре раза, убраны подвисания первых кадров, а загрузка кэша, сессии и служебных данных больше не блокирует главный поток.",
+                                "Interface and loading optimizations: cold start is roughly four times faster, first-frame hitches are gone, and cache, session and service data no longer block the main thread."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("ИНТЕРФЕЙС", "INTERFACE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Чуть-чуть почище сделал сам интерфейс: повторное нажатие на «Настройки» теперь закрывает шторку настроек, фон шторки совпадает с общим фоном приложения, а все обводки в ней стали тоньше.",
+                                "Tidied up the interface a bit: tapping “Settings” again now closes the settings sheet, the sheet background matches the app background, and all of its borders are thinner."
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
+                version = "0.4.6",
+                releaseDate = "11.12.2026",
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),

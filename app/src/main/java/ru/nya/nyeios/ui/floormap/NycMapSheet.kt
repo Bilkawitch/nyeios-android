@@ -26,6 +26,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.res.stringResource
 import ru.nya.nyeios.R
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,19 +80,22 @@ fun NycMapSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    // Мгновенный переход на карту до готовности IO-парсинга: перекомпонуемся по флагу.
+    val mapReady by FloorMapRepository.initializedState.collectAsState()
+
     // Same resolution rules as the legacy sheet.
-    val targetFloor = remember(targetRoomQuery) {
+    val targetFloor = remember(targetRoomQuery, mapReady) {
         FloorMapRepository.getFloorForRoom(targetRoomQuery) ?: 4
     }
-    val initialDest = remember(targetRoomQuery) {
+    val initialDest = remember(targetRoomQuery, mapReady) {
         FloorMapRepository.findRoom(targetRoomQuery)
     }
-    val initialStart = remember(fromRoomQuery) {
+    val initialStart = remember(fromRoomQuery, mapReady) {
         if (!fromRoomQuery.isNullOrBlank()) FloorMapRepository.findRoom(fromRoomQuery) else null
     }
 
-    var startRoom by remember(fromRoomQuery) { mutableStateOf(initialStart) }
-    var destRoom by remember(targetRoomQuery) { mutableStateOf(initialDest) }
+    var startRoom by remember(fromRoomQuery, mapReady) { mutableStateOf(initialStart) }
+    var destRoom by remember(targetRoomQuery, mapReady) { mutableStateOf(initialDest) }
 
     val route = remember(startRoom, destRoom) {
         if (startRoom != null && destRoom != null) {

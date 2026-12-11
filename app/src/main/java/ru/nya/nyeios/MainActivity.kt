@@ -250,8 +250,19 @@ class MainActivity : ComponentActivity() {
                     }
                     fun selectBottomTab(index: Int) {
                         if (index == 3) {
-                            if (currentTab != 3) tabBeforeSettings = currentTab
-                            settingsMenuOpen = true
+                            // Повторный тап по «Настройки» — тоггл: открытая шторка-меню
+                            // закрывается, экран маршрута возвращается в меню, иначе меню открывается.
+                            when {
+                                settingsMenuOpen -> closeSettingsSheet()
+                                settingsRoute != null -> {
+                                    settingsRouteName = null
+                                    settingsMenuOpen = true
+                                }
+                                else -> {
+                                    if (currentTab != 3) tabBeforeSettings = currentTab
+                                    settingsMenuOpen = true
+                                }
+                            }
                         } else {
                             settingsMenuOpen = false
                             settingsRouteName = null

@@ -57,7 +57,8 @@ class InternalDownloadManager private constructor(private val context: Context) 
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
     init {
-        loadSavedDownloads()
+        // Реестр читается с диска — не в конструкторе на main (менеджер создаётся из FeedVM).
+        scope.launch { loadSavedDownloads() }
     }
 
     fun sanitizeFileName(name: String): String {

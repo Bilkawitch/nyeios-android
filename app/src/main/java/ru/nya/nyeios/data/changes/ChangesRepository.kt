@@ -1,7 +1,10 @@
 package ru.nya.nyeios.data.changes
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ru.nya.nyeios.data.model.CurriculumTerm
@@ -20,15 +23,44 @@ import ru.nya.nyeios.data.model.WeekSchedule
  * @param store инъецируемое хранилище; в проде создаётся через [getInstance],
  *   в JVM-тестах — через [forTesting].
  */
-class ChangesRepository internal constructor(private val store: ChangesStore) {
+class ChangesRepository internal constructor(
+    private val store: ChangesStore,
+    eagerLoad: Boolean = true
+) {
 
     private val lock = Any()
 
-    private val _scheduleChanges = MutableStateFlow(store.loadScheduleChanges())
+    /**
+     * В проде ([getInstance]) стор грузится асинхронно на IO: чтение prefs+JSON
+     * не должно блокировать main при создании репозитория в композиции. Тесты
+     * используют eager-режим по умолчанию — семантика конструктора прежняя.
+     */
+    @Volatile
+    private var flowsLoaded = eagerLoad
+
+    private val _scheduleChanges = MutableStateFlow(if (eagerLoad) store.loadScheduleChanges() else ScheduleChanges())
     val scheduleChanges: StateFlow<ScheduleChanges> = _scheduleChanges.asStateFlow()
 
-    private val _curriculumChanges = MutableStateFlow(store.loadCurriculumChanges())
+    private val _curriculumChanges = MutableStateFlow(if (eagerLoad) store.loadCurriculumChanges() else CurriculumChanges())
     val curriculumChanges: StateFlow<CurriculumChanges> = _curriculumChanges.asStateFlow()
+
+    init {
+        if (!eagerLoad) {
+            CoroutineScope(Dispatchers.IO).launch { ensureLoaded() }
+        }
+    }
+
+    private fun ensureLoadedLocked() {
+        if (flowsLoaded) return
+        _scheduleChanges.value = store.loadScheduleChanges()
+        _curriculumChanges.value = store.loadCurriculumChanges()
+        flowsLoaded = true
+    }
+
+    private fun ensureLoaded() {
+        if (flowsLoaded) return
+        synchronized(lock) { ensureLoadedLocked() }
+    }
 
     private val _scheduleVersion = MutableStateFlow(0L)
 
@@ -48,6 +80,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
      */
     fun onScheduleFetched(schedule: WeekSchedule) {
         synchronized(lock) {
+            ensureLoadedLocked()
             val fetched = ChangesDiff.scheduleSnapshot(schedule)
             val weekKey = ScheduleChanges.weekKey(schedule.startDate, schedule.endDate)
             val fetchedWeek = fetched.weeks[weekKey].orEmpty()
@@ -105,6 +138,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     /** Вызывать после КАЖДОЙ успешной загрузки БРС. */
     fun onCurriculumFetched(terms: List<CurriculumTerm>) {
         synchronized(lock) {
+            ensureLoadedLocked()
             val fetched = ChangesDiff.curriculumSnapshot(terms)
             val fetchedTermNums = terms.mapTo(LinkedHashSet()) { it.termNum }
             val fetchedByTerm = fetched.subjects.groupBy { it.termNum }
@@ -168,6 +202,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     /** Пользователь посмотрел неделю: baseline[week] = latest[week], changes[week] удаляются. */
     fun markWeekSeen(startDate: String, endDate: String) {
         synchronized(lock) {
+            ensureLoadedLocked()
             val weekKey = ScheduleChanges.weekKey(startDate, endDate)
 
             val latestWeek = store.loadScheduleLatest()?.weeks?.get(weekKey)
@@ -190,6 +225,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     /** Пользователь посмотрел семестр БРС: baseline[term] = latest[term], changes[term] удаляются. */
     fun markTermSeen(termNum: Int) {
         synchronized(lock) {
+            ensureLoadedLocked()
             val latestSubjects = store.loadCurriculumLatest()
                 ?.subjects
                 ?.filter { it.termNum == termNum }
@@ -215,6 +251,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     /** Пометить всё расписание просмотренным (например, ON_STOP). */
     fun markAllScheduleSeen() {
         synchronized(lock) {
+            ensureLoadedLocked()
             val latest = store.loadScheduleLatest()
             if (latest != null) store.saveScheduleBaseline(latest)
             store.saveScheduleChanges(ScheduleChanges())
@@ -225,6 +262,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     /** Пометить всю успеваемость просмотренной. */
     fun markAllCurriculumSeen() {
         synchronized(lock) {
+            ensureLoadedLocked()
             val latest = store.loadCurriculumLatest()
             if (latest != null) store.saveCurriculumBaseline(latest)
             store.saveCurriculumChanges(CurriculumChanges())
@@ -235,6 +273,7 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
     /** Выход из аккаунта: стереть всё. */
     fun reset() {
         synchronized(lock) {
+            flowsLoaded = true
             store.clearAll()
             _scheduleChanges.value = ScheduleChanges()
             _curriculumChanges.value = CurriculumChanges()
@@ -249,7 +288,8 @@ class ChangesRepository internal constructor(private val store: ChangesStore) {
         fun getInstance(context: Context): ChangesRepository {
             return instance ?: synchronized(this) {
                 instance ?: ChangesRepository(
-                    ChangesStore(SharedPrefsChangePrefs(context.applicationContext))
+                    ChangesStore(SharedPrefsChangePrefs(context.applicationContext)),
+                    eagerLoad = false
                 ).also { instance = it }
             }
         }

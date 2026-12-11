@@ -14,8 +14,14 @@ enum class AppLanguage(val code: String, val titleResName: String, val nativeTit
 }
 
 object LanguageManager {
-    private const val PREFS_NAME = "nyeios_language_prefs"
+    // Стартовые флаги (язык/тема/UI/is_logged_in) живут в одном «горячем» файле:
+    // одна загрузка с диска на холодном старте вместо нескольких awaitLoadedLocked().
+    private const val PREFS_NAME = "nyeios_hot_prefs"
+    private const val LEGACY_PREFS_NAME = "nyeios_language_prefs"
     private const val KEY_LANGUAGE = "selected_language"
+
+    @Volatile
+    private var initialized = false
 
     /** Device locale captured before the picker ever overrides [Locale.getDefault]. */
     private val deviceDefaultLocale: Locale = Locale.getDefault()
@@ -27,9 +33,22 @@ object LanguageManager {
         get() = localeFor(currentLanguage)
 
     fun init(context: Context) {
+        // Идемпотентно: init зовётся из attachBaseContext, Application.onCreate и
+        // MainActivity.onCreate — читаем prefs только в первый раз. Сам вызов из
+        // attachBaseContext не убираем: он инициирует фоновую загрузку горячего
+        // файла раньше всех остальных читателей.
+        if (initialized) return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_LANGUAGE)) {
+            val legacy = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+            val legacyValue = legacy.getString(KEY_LANGUAGE, null)
+            if (legacyValue != null) {
+                prefs.edit().putString(KEY_LANGUAGE, legacyValue).apply()
+            }
+        }
         val saved = prefs.getString(KEY_LANGUAGE, AppLanguage.SYSTEM.code)
         currentLanguage = resolvedLanguage(saved)
+        initialized = true
     }
 
     /**

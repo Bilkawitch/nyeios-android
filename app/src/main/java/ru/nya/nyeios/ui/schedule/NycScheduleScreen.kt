@@ -1190,7 +1190,8 @@ private fun NycLessonCard(
                         val isDotRoom = lesson.room.contains("ДО", ignoreCase = true) ||
                             lesson.room.contains("ДОТ", ignoreCase = true) ||
                             lesson.room.contains("ЭОР", ignoreCase = true)
-                        val roomObj = remember(lesson.room) { FloorMapRepository.findRoom(lesson.room) }
+                        val mapReady by FloorMapRepository.initializedState.collectAsState()
+                        val roomObj = remember(lesson.room, mapReady) { FloorMapRepository.findRoom(lesson.room) }
                         // Mockup chip format: "ауд. 438". Legacy keeps "438 / 4Э".
                         val roomBadgeText = if (roomObj != null && !isDotRoom) {
                             stringResource(R.string.lesson_room_prefix, lesson.room)
