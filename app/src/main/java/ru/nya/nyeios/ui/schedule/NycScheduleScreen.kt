@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import ru.nya.nyeios.data.floormap.FloorMapRepository
 import ru.nya.nyeios.data.model.DaySchedule
 import ru.nya.nyeios.data.model.FlowWeekState
@@ -439,7 +440,8 @@ fun NycScheduleScreen(
                                     if (index > 0) {
                                         ScheduleTransferItem(
                                             prevLesson = lessons[index - 1],
-                                            nextLesson = lesson
+                                            nextLesson = lesson,
+                                            isToday = isDayToday
                                         )
                                     }
 
@@ -1017,11 +1019,6 @@ private fun NycLessonCard(
     val startTime = timeParts.getOrNull(0) ?: lesson.time
     val endTime = timeParts.getOrNull(1) ?: ""
 
-    val remainingLabel = progressInfo?.let {
-        val s = it.remainingSeconds.coerceAtLeast(0)
-        if (s >= 60) stringResource(R.string.lesson_left_min_fmt, s / 60) else stringResource(R.string.lesson_left_sec_fmt, s)
-    } ?: ""
-
     val blink = rememberUiInfiniteTransition("nyc_led")
     val ledAlpha = blink?.animateFloat(
         initialValue = 1f,
@@ -1125,14 +1122,6 @@ private fun NycLessonCard(
                                 color = NycCyan
                             )
                         }
-                        Text(
-                            text = remainingLabel,
-                            fontFamily = NycMonoFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 8.5.sp,
-                            letterSpacing = 1.sp,
-                            color = nycMuted
-                        )
                     }
                 }
 
@@ -1259,11 +1248,50 @@ private fun NycLessonCard(
                     }
                 }
 
-                if (isOngoing && animatedProgress > 0f) {
+                // Bottom progress: будущая пара сегодня — 0% и «до начала: …», идущая — живой
+                // процент, завершённая — полные 100%. Не сегодняшние пары прогресс не показывают.
+                if (LessonTimeUtils.isLessonProgressVisible(progressInfo)) {
+                    val info = progressInfo
+                    val percent = ((info?.progress ?: animatedProgress) * 100).roundToInt()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.lesson_progress_elapsed_fmt, info?.elapsedText.orEmpty()),
+                            fontFamily = NycMonoFamily,
+                            fontSize = 9.5.sp,
+                            color = NycCyan
+                        )
+                        Text(
+                            text = "$percent%",
+                            fontFamily = NycMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            color = NycCyan
+                        )
+                        Text(
+                            text = when {
+                                info?.isFinished == true -> stringResource(R.string.lesson_finished)
+                                // У будущей пары remainingText уже готовый: «До начала: …».
+                                info?.isUpcoming == true -> info.remainingText
+                                else -> stringResource(
+                                    R.string.lesson_progress_remaining_fmt,
+                                    info?.remainingText.orEmpty()
+                                )
+                            },
+                            fontFamily = NycMonoFamily,
+                            fontSize = 9.5.sp,
+                            color = NycCyan
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp)
+                            .padding(top = 6.dp)
                             .height(5.dp)
                             .nycWell(3.dp)
                             .clip(RoundedCornerShape(3.dp))

@@ -279,6 +279,8 @@
     <string name="lesson_pair_fmt">PAIR %1$s</string>
     <string name="lesson_left_min_fmt">%1$d MIN REMAINING</string>
     <string name="lesson_left_sec_fmt">%1$d SEC REMAINING</string>
+    <string name="lesson_progress_elapsed_fmt">elapsed %1$s</string>
+    <string name="lesson_progress_remaining_fmt">%1$s remaining</string>
     <string name="lesson_room_prefix">room %1$s</string>
     <string name="lesson_scope_stream">STREAM</string>
     <string name="lesson_scope_group">GROUP</string>
