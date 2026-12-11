@@ -42,6 +42,7 @@ object AutoUpdateNotifications {
 
     private const val PREFS_NAME = "nyeios_autoupdate_notif"
     private const val KEY_CHILD_IDS = "child_ids"
+    private const val KEY_NOTIFIED_SIGNATURE = "notified_signature"
 
     /** Разложенный по полям прогресс: заголовок + текст стадии + процент. */
     data class Progress(val percent: Int, val stageText: String, val title: String)
@@ -115,6 +116,11 @@ object AutoUpdateNotifications {
      * Итоговый пакет: сводка «NyEIOS» (group summary) + по под-уведомлению на каждое
      * изменение (не больше [MAX_CHILDREN]). Прошлый пакет гасится по сохранённым id,
      * чтобы дети позапрошлого цикла не висели в шторке рядом с новыми.
+     *
+     * Дедупликация между циклами: если набор непросмотренных изменений не изменился
+     * с прошлого показа (подпись совпала), пакет повторно не показывается — он уже
+     * лежит в шторке. Подпись сбрасывается в [clearNotifiedSignature], когда
+     * непросмотренных изменений не осталось.
      */
     fun showChanges(
         context: Context,
@@ -123,6 +129,8 @@ object AutoUpdateNotifications {
     ) {
         val specs = AutoUpdateNotificationText.childSpecs(schedule, curriculum)
         if (specs.isEmpty()) return
+        val signature = AutoUpdateNotificationText.notifiedSignature(specs)
+        if (signature == lastNotifiedSignature(context)) return
         ensureChannel(context)
         cancelPreviousChildren(context)
 
@@ -164,6 +172,7 @@ object AutoUpdateNotifications {
                 postedIds += childId
             }
             saveChildIds(context, postedIds)
+            saveNotifiedSignature(context, signature)
         } catch (_: SecurityException) {
             // Разрешение отозвали между проверкой и показом.
         } catch (_: Exception) {
@@ -199,6 +208,41 @@ object AutoUpdateNotifications {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_CHILD_IDS, ids.joinToString(","))
+                .apply()
+        } catch (_: Exception) {
+            // ignore
+        }
+    }
+
+    private fun lastNotifiedSignature(context: Context): String? {
+        return try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_NOTIFIED_SIGNATURE, null)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveNotifiedSignature(context: Context, signature: String) {
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_NOTIFIED_SIGNATURE, signature)
+                .apply()
+        } catch (_: Exception) {
+            // ignore
+        }
+    }
+
+    /**
+     * Забыть подпись показанного пакета: непросмотренных изменений больше нет,
+     * поэтому тот же набор в будущем — новый повод показать уведомление.
+     */
+    fun clearNotifiedSignature(context: Context) {
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_NOTIFIED_SIGNATURE)
                 .apply()
         } catch (_: Exception) {
             // ignore

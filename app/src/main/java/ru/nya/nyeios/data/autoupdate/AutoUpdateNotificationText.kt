@@ -10,6 +10,7 @@ import ru.nya.nyeios.data.changes.ScheduleChanges
 import ru.nya.nyeios.data.changes.ScoreChange
 import ru.nya.nyeios.data.changes.ScoreField
 import ru.nya.nyeios.data.history.ScoreHistoryValues
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -109,6 +110,29 @@ object AutoUpdateNotificationText {
             )
         }
         return parts.joinToString(" · ")
+    }
+
+    /**
+     * Стабильная подпись пакета под-уведомлений для дедупликации между циклами
+     * автообновления: одинаковый набор непросмотренных изменений (тот же порядок
+     * и тексты [childSpecs], включая хвост сверх лимита показа) — та же подпись.
+     * Потребитель запоминает подпись показанного пакета и не показывает его повторно,
+     * пока состав изменений не изменится.
+     */
+    fun notifiedSignature(specs: List<ChangeChildSpec>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val separator = byteArrayOf(0)
+        for (spec in specs) {
+            digest.update(spec.kind.name.toByteArray(Charsets.UTF_8))
+            digest.update(separator)
+            digest.update(spec.title.toByteArray(Charsets.UTF_8))
+            digest.update(separator)
+            digest.update(spec.text.toByteArray(Charsets.UTF_8))
+            digest.update(separator)
+            digest.update(spec.bigText.toByteArray(Charsets.UTF_8))
+            digest.update(separator)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun lessonSpec(change: LessonRef, kind: LessonChangeKind): ChangeChildSpec {

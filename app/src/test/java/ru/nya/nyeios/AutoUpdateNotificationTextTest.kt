@@ -3,6 +3,7 @@ package ru.nya.nyeios
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -506,6 +507,62 @@ class AutoUpdateNotificationTextTest {
         assertTrue("summary: $text", text.contains("3"))
         assertTrue("summary: $text", text.contains("расписание"))
         assertTrue("summary: $text", text.contains("БРС"))
+    }
+
+    // --- notifiedSignature: дедупликация повторного показа между циклами ---
+
+    @Test
+    fun notifiedSignatureSameForIdenticalChangesAcrossCycles() {
+        val first = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            curriculum(TermChanges(1, listOf(score())))
+        )
+        val second = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            curriculum(TermChanges(1, listOf(score())))
+        )
+
+        assertEquals(
+            AutoUpdateNotificationText.notifiedSignature(first),
+            AutoUpdateNotificationText.notifiedSignature(second)
+        )
+    }
+
+    @Test
+    fun notifiedSignatureDiffersWhenChangesGrow() {
+        val one = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            CurriculumChanges()
+        )
+        val two = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            curriculum(TermChanges(1, listOf(score())))
+        )
+
+        assertNotEquals(
+            AutoUpdateNotificationText.notifiedSignature(one),
+            AutoUpdateNotificationText.notifiedSignature(two)
+        )
+    }
+
+    @Test
+    fun notifiedSignatureDiffersOnBigTextOnlyAndOrder() {
+        val specs = AutoUpdateNotificationText.childSpecs(
+            schedule(week(added = listOf(lesson()))),
+            curriculum(TermChanges(1, listOf(score())))
+        )
+
+        val bigTextChanged = specs.mapIndexed { index, spec ->
+            if (index == 0) spec.copy(bigText = spec.bigText + "\nдеталь") else spec
+        }
+        assertNotEquals(
+            AutoUpdateNotificationText.notifiedSignature(specs),
+            AutoUpdateNotificationText.notifiedSignature(bigTextChanged)
+        )
+        assertNotEquals(
+            AutoUpdateNotificationText.notifiedSignature(specs),
+            AutoUpdateNotificationText.notifiedSignature(specs.reversed())
+        )
     }
 
     // --- проценты стадий ---

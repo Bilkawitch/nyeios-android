@@ -125,6 +125,12 @@ object AutoUpdateRunner {
             val scheduleChanges = changesRepository.scheduleChanges.value
             val curriculumChanges = changesRepository.curriculumChanges.value
 
+            // Непросмотренных изменений не осталось (юзер посмотрел): забываем подпись
+            // прошлого пакета, иначе тот же набор в будущем ошибочно сочтут уже показанным.
+            if (!scheduleChanges.hasChanges && !curriculumChanges.hasChanges) {
+                AutoUpdateNotifications.clearNotifiedSignature(appContext)
+            }
+
             if (notifications) {
                 AutoUpdateNotifications.cancelProgress(appContext)
                 if (scheduleChanges.hasChanges || curriculumChanges.hasChanges) {
