@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -132,23 +133,26 @@ fun FloorMapBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val targetFloor = remember(targetRoomQuery) {
+    // Мгновенный переход на карту до готовности IO-парсинга: перекомпонуемся по флагу.
+    val mapReady by FloorMapRepository.initializedState.collectAsState()
+
+    val targetFloor = remember(targetRoomQuery, mapReady) {
         FloorMapRepository.getFloorForRoom(targetRoomQuery) ?: 4
     }
-    val fromFloor = remember(fromRoomQuery) {
+    val fromFloor = remember(fromRoomQuery, mapReady) {
         if (!fromRoomQuery.isNullOrBlank()) FloorMapRepository.getFloorForRoom(fromRoomQuery) else null
     }
 
     // Dynamic start and destination rooms
-    val initialDest = remember(targetRoomQuery) {
+    val initialDest = remember(targetRoomQuery, mapReady) {
         FloorMapRepository.findRoom(targetRoomQuery)
     }
-    val initialStart = remember(fromRoomQuery) {
+    val initialStart = remember(fromRoomQuery, mapReady) {
         if (!fromRoomQuery.isNullOrBlank()) FloorMapRepository.findRoom(fromRoomQuery) else null
     }
 
-    var startRoom by remember(fromRoomQuery) { mutableStateOf(initialStart) }
-    var destRoom by remember(targetRoomQuery) { mutableStateOf(initialDest) }
+    var startRoom by remember(fromRoomQuery, mapReady) { mutableStateOf(initialStart) }
+    var destRoom by remember(targetRoomQuery, mapReady) { mutableStateOf(initialDest) }
 
     // Mode for which point on map is being changed: Start vs Destination
     var editTarget by remember { mutableStateOf(RouteEditTarget.DESTINATION) }
@@ -572,7 +576,8 @@ internal fun SingleFloorInteractiveView(
     )
     val mapWidth = FloorMapRepository.getMapWidth(floor)
     val mapHeight = FloorMapRepository.getMapHeight(floor)
-    val rooms = remember(floor) { FloorMapRepository.getRoomsForFloor(floor) }
+    val mapReady by FloorMapRepository.initializedState.collectAsState()
+    val rooms = remember(floor, mapReady) { FloorMapRepository.getRoomsForFloor(floor) }
 
     // Pulsing highlight animation for destination room (static when animations are off)
     val infiniteTransition = rememberUiInfiniteTransition("pulse_animation")
@@ -855,8 +860,9 @@ private fun MultiFloorInteractiveView(
     val floor4ImageBitmap = ImageBitmap.imageResource(id = LocalContext.current.floorMapDrawableRes(4))
     val floor3ImageBitmap = ImageBitmap.imageResource(id = LocalContext.current.floorMapDrawableRes(3))
 
-    val rooms4 = remember { FloorMapRepository.getRoomsForFloor(4) }
-    val rooms3 = remember { FloorMapRepository.getRoomsForFloor(3) }
+    val mapReady by FloorMapRepository.initializedState.collectAsState()
+    val rooms4 = remember(mapReady) { FloorMapRepository.getRoomsForFloor(4) }
+    val rooms3 = remember(mapReady) { FloorMapRepository.getRoomsForFloor(3) }
 
     val floorGap = 160f
     val floor4Height = FloorMapRepository.getMapHeight(4)
