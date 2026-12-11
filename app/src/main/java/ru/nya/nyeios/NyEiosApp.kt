@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.work.Configuration
 import ru.nya.nyeios.data.autoupdate.AutoUpdateScheduler
 import ru.nya.nyeios.data.floormap.FloorMapRepository
+import ru.nya.nyeios.data.update.AppUpdateScheduler
 import ru.nya.nyeios.ui.language.LanguageManager
 
 /**
@@ -20,6 +21,8 @@ import ru.nya.nyeios.ui.language.LanguageManager
  * - [AutoUpdateScheduler.reconcileOnStartup]: сверка периодической работы автообновления
  *   с сохранёнными настройками на старте процесса (тоже асинхронно на IO) — иначе работу,
  *   отменённую извне (force-stop/OEM), нечем было бы восстановить.
+ * - [AppUpdateScheduler]: фоновая проверка обновлений приложения раз в час; постановка
+ *   идемпотентна (KEEP), поэтому безопасна при поднятии процесса любым путём.
  */
 class NyEiosApp : Application(), Configuration.Provider {
 
@@ -32,5 +35,6 @@ class NyEiosApp : Application(), Configuration.Provider {
         LanguageManager.applyProcessLocale()
         FloorMapRepository.kickInitializeAsync(this)
         AutoUpdateScheduler.reconcileOnStartup(this)
+        AppUpdateScheduler.schedule(this)
     }
 }
