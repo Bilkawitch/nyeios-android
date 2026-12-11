@@ -706,6 +706,12 @@
     <string name="autoupdate_close">ЗАКРЫТЬ</string>
     <string name="autoupdate_permission_denied">Без разрешения уведомления не придут</string>
 
+    <!-- Notification permission banner -->
+    <string name="notif_perm_banner_title">Уведомления отключены</string>
+    <string name="notif_perm_banner_text">Без разрешения на уведомления NyEIOS не сможет сообщать об изменениях расписания и оценок при автообновлении, о доступности новой версии приложения и о напоминаниях о ДЗ. Включите уведомления для приложения в настройках системы.</string>
+    <string name="notif_perm_banner_action_notifications">Настройки уведомлений</string>
+    <string name="notif_perm_banner_action_app">Настройки приложения</string>
+
     <!-- Auto-update notifications -->
     <string name="notif_channel_name">Автообновление</string>
     <string name="notif_channel_desc">Прогресс и изменения при автообновлении</string>

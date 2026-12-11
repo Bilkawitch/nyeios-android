@@ -3,7 +3,9 @@ package ru.nya.nyeios
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -102,7 +104,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import ru.nya.nyeios.data.changes.ChangesRepository
 import ru.nya.nyeios.data.autoupdate.AutoUpdateRunner
+import ru.nya.nyeios.data.reminders.ReminderPermissions
 import ru.nya.nyeios.data.update.AppVersionProvider
+import ru.nya.nyeios.ui.notifications.NotificationPermissionBanner
+import ru.nya.nyeios.ui.notifications.shouldShowNotificationPermissionBanner
 import ru.nya.nyeios.data.model.CurriculumUiState
 import ru.nya.nyeios.data.model.FeedUiState
 import ru.nya.nyeios.data.model.ScheduleUiState
@@ -280,6 +285,12 @@ class MainActivity : ComponentActivity() {
                     val loginError by scheduleViewModel.loginError.collectAsState()
                     val lastSyncTime by scheduleViewModel.lastSyncTime.collectAsState()
                     var isNetworkLogsSheetVisible by rememberSaveable { mutableStateOf(false) }
+                    // Плашка разрешения на уведомления: состояние перепроверяется на ON_RESUME
+                    // (возврат из системных настроек), закрытие — только на эту сессию запуска.
+                    var notificationsEnabled by remember {
+                        mutableStateOf(ReminderPermissions.notificationsEnabled(context))
+                    }
+                    var notificationPermissionBannerDismissed by rememberSaveable { mutableStateOf(false) }
                     var showAutoUpdateSheet by rememberSaveable { mutableStateOf(false) }
         var showDebugHistory by rememberSaveable {
             mutableStateOf(
@@ -295,6 +306,11 @@ class MainActivity : ComponentActivity() {
                     val isOnboardingActive by onboardingViewModel.isActive.collectAsState()
                     val onboardingStepIndex by onboardingViewModel.currentStepIndex.collectAsState()
                     val hasPendingUpdate = updateUiState is UpdateUiState.Dismissed
+                    val showNotificationPermissionBanner = shouldShowNotificationPermissionBanner(
+                        isLoggedIn = authSession.isLoggedIn,
+                        notificationsEnabled = notificationsEnabled,
+                        dismissedThisSession = notificationPermissionBannerDismissed
+                    ) && !isOnboardingActive
                     val isNycModern = ru.nya.nyeios.ui.theme.ThemeManager.currentTheme ==
                         ru.nya.nyeios.ui.theme.NierThemeMode.NYC_MODERN
 
@@ -307,6 +323,10 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(Unit) {
                         updateViewModel.checkForUpdate()
+                    }
+
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                        notificationsEnabled = ReminderPermissions.notificationsEnabled(context)
                     }
 
                     LaunchedEffect(authSession.isLoggedIn, scheduleUiState) {
@@ -1126,6 +1146,29 @@ class MainActivity : ComponentActivity() {
                                 UpdateBanner(
                                     state = updateUiState,
                                     viewModel = updateViewModel
+                                )
+
+                                NotificationPermissionBanner(
+                                    visible = showNotificationPermissionBanner,
+                                    onOpenNotificationSettings = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                            )
+                                        }
+                                    },
+                                    onOpenAppSettings = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onDismiss = { notificationPermissionBannerDismissed = true }
                                 )
                             }
 

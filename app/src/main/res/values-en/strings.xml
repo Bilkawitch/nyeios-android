@@ -698,6 +698,12 @@
     <string name="autoupdate_close">CLOSE</string>
     <string name="autoupdate_permission_denied">Notifications will not arrive without permission</string>
 
+    <!-- Notification permission banner -->
+    <string name="notif_perm_banner_title">Notifications are off</string>
+    <string name="notif_perm_banner_text">Without notification permission NyEIOS cannot report schedule and grade changes from auto-update, new app versions, or homework reminders. Enable notifications for the app in system settings.</string>
+    <string name="notif_perm_banner_action_notifications">Notification settings</string>
+    <string name="notif_perm_banner_action_app">App settings</string>
+
     <!-- Auto-update notifications -->
     <string name="notif_channel_name">Auto-update</string>
     <string name="notif_channel_desc">Progress and changes during auto-update</string>
