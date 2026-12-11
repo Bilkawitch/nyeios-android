@@ -206,6 +206,40 @@ class TeacherSearchDomainTest {
         assertEquals(candidates, TeacherSuggester.suggest("", candidates))
     }
 
+    @Test
+    fun mergeSumsCountsTakesMaxDateAndFullerName() {
+        val first = TeacherSuggester.pinned(
+            listOf(
+                TeacherHistoryEntry("Иванова И.И.", LocalDate.of(2026, 12, 1)),
+                TeacherHistoryEntry("Иванова И.И.", LocalDate.of(2026, 12, 2))
+            )
+        )
+        val second = TeacherSuggester.pinned(
+            listOf(
+                TeacherHistoryEntry("Иванова Инна Игоревна", LocalDate.of(2026, 12, 8)),
+                TeacherHistoryEntry("Петров П.П.", LocalDate.of(2026, 11, 1))
+            )
+        )
+        val merged = TeacherSuggester.merge(first, second)
+        assertEquals(2, merged.size)
+        // Самый свежий — первым (как в pinned).
+        assertEquals("Иванова Инна Игоревна", merged[0].displayName)
+        assertEquals("иванова|ии", merged[0].canonicalKey)
+        assertEquals(3, merged[0].lessonCount)
+        assertEquals(LocalDate.of(2026, 12, 8), merged[0].lastSeen)
+        assertEquals("петров|пп", merged[1].canonicalKey)
+        assertEquals(1, merged[1].lessonCount)
+    }
+
+    @Test
+    fun mergeWithEmptySideReturnsOtherList() {
+        val pinned = TeacherSuggester.pinned(
+            listOf(TeacherHistoryEntry("Иванов Иван Иванович", LocalDate.of(2026, 12, 1)))
+        )
+        assertEquals(pinned, TeacherSuggester.merge(pinned, emptyList()))
+        assertEquals(pinned, TeacherSuggester.merge(emptyList(), pinned))
+    }
+
     // ---------- TeacherOccurrenceIndex ----------
 
     @Test

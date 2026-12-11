@@ -46,17 +46,21 @@ object TeacherNameCanonicalizer {
      * Совпадает ли преподаватель [teacherRaw] с запросом [queryRaw]:
      * фамилия совпала и (в запросе нет инициалов, или они совпали).
      */
-    fun matches(teacherRaw: String?, queryRaw: String?): Boolean {
-        val queries = keys(queryRaw)
-        if (queries.isEmpty()) return false
-        val teachers = keys(teacherRaw)
-        return teachers.any { t ->
-            queries.any { q ->
+    fun matches(teacherRaw: String?, queryRaw: String?): Boolean =
+        matchesCanonicalKeys(keys(teacherRaw), keys(queryRaw))
+
+    /**
+     * Совпадение по уже посчитанным ключам. Горячие циклы (индекс недели,
+     * порядок свипа) обязаны считать ключи запроса один раз и переиспользовать
+     * здесь, а не канонизировать запрос на каждую пару.
+     */
+    fun matchesCanonicalKeys(teacherKeys: List<String>, queryKeys: List<String>): Boolean =
+        queryKeys.isNotEmpty() && teacherKeys.any { t ->
+            queryKeys.any { q ->
                 surnameOf(t) == surnameOf(q) &&
                     (initialsOf(q).isEmpty() || initialsOf(t).isEmpty() || initialsOf(t) == initialsOf(q))
             }
         }
-    }
 
     private fun stripDegreesAndTitles(raw: String): String {
         var text = raw.lowercase(Locale.ROOT).replace('ё', 'е')
@@ -69,10 +73,10 @@ object TeacherNameCanonicalizer {
     private fun keyOfPart(part: String): String? {
         if (part.isBlank()) return null
         val dotted = DOTTED_INITIAL.findAll(part).map { it.groupValues[1] }.toList()
-        val tokens = part.split(Regex("""[\s.,;()\[\]«»"']+""")).filter { it.isNotEmpty() }
+        val tokens = part.split(TOKEN_SPLIT).filter { it.isNotEmpty() }
         val surnameIndex = tokens.indexOfFirst { token ->
-            token.replace("-", "").any { it.isLetter() } && token.replace("-", "").length >= 3 &&
-                token !in RESIDUAL_TITLES
+            val bare = token.replace("-", "")
+            bare.any { it.isLetter() } && bare.length >= 3 && token !in RESIDUAL_TITLES
         }
         if (surnameIndex < 0) return null
         val surnameWord = tokens[surnameIndex]
@@ -98,6 +102,9 @@ object TeacherNameCanonicalizer {
     private val RESIDUAL_TITLES = setOf(
         "доц", "проф", "преп", "ст", "старший", "кандидат", "доктор", "наук", "преподаватель"
     )
+
+    // Компилируется один раз: keyOfPart сидит в горячем цикле подсказок/индекса.
+    private val TOKEN_SPLIT = Regex("""[\s.,;()\[\]«»"']+""")
 }
 
 /**
@@ -243,29 +250,74 @@ data class TeacherSuggestion(
 object TeacherSuggester {
 
     fun pinned(entries: List<TeacherHistoryEntry>): List<TeacherSuggestion> {
-        val byKey = mutableMapOf<String, MutableList<TeacherHistoryEntry>>()
+        // Аккумулятор вместо списка записей на ключ: на входе могут быть десятки
+        // тысяч уроков из кэшей свипов, объекты на каждую запись — лишние аллокации.
+        class Accumulator {
+            val raws = mutableListOf<String>()
+            var lastSeen: LocalDate? = null
+        }
+
+        val byKey = mutableMapOf<String, Accumulator>()
         for (entry in entries) {
             // Сырая строка может содержать нескольких преподавателей через запятую:
             // группируем и показываем по одному имени на ключ, а не всю строку целиком.
             for (segment in entry.rawTeacher.split(',', ';')) {
                 val display = cleanDisplaySegment(segment) ?: continue
+                // Канонизация одна на сегмент: cleanDisplaySegment больше не проверяет
+                // ключ сам — финальным фильтром служит этот вызов.
                 val key = TeacherNameCanonicalizer.key(segment) ?: continue
-                byKey.getOrPut(key) { mutableListOf() } += TeacherHistoryEntry(display, entry.date)
+                val acc = byKey.getOrPut(key) { Accumulator() }
+                acc.raws += display
+                if (entry.date != null && (acc.lastSeen == null || entry.date > acc.lastSeen)) {
+                    acc.lastSeen = entry.date
+                }
             }
         }
-        return byKey.map { (key, keyEntries) ->
+        return byKey.map { (key, acc) ->
             TeacherSuggestion(
                 canonicalKey = key,
-                displayName = bestDisplayName(keyEntries.map { it.rawTeacher.trim() }),
-                lessonCount = keyEntries.size,
-                lastSeen = keyEntries.mapNotNull { it.date }.maxOrNull()
+                displayName = bestDisplayName(acc.raws),
+                lessonCount = acc.raws.size,
+                lastSeen = acc.lastSeen
             )
-        }.sortedWith(
-            compareByDescending<TeacherSuggestion> { it.lastSeen ?: LocalDate.MIN }
-                .thenByDescending { it.lessonCount }
-                .thenBy { it.displayName.lowercase(Locale.ROOT) }
-        )
+        }.sortedWith(SUGGESTION_ORDER)
     }
+
+    /**
+     * Слияние двух [pinned]-списков (статика кэшей + живой индекс недели):
+     * счётчики складываются, дата — максимум, имя — самое полное из двух победителей.
+     * Нужен, чтобы на каждый чих не переканонизировать все источники разом.
+     */
+    fun merge(first: List<TeacherSuggestion>, second: List<TeacherSuggestion>): List<TeacherSuggestion> {
+        if (first.isEmpty()) return second
+        if (second.isEmpty()) return first
+        val byKey = LinkedHashMap<String, TeacherSuggestion>()
+        for (suggestion in first + second) {
+            val existing = byKey[suggestion.canonicalKey]
+            byKey[suggestion.canonicalKey] = if (existing == null) {
+                suggestion
+            } else {
+                existing.copy(
+                    displayName = pickDisplayName(existing.displayName, suggestion.displayName),
+                    lessonCount = existing.lessonCount + suggestion.lessonCount,
+                    lastSeen = maxOf(existing.lastSeen ?: LocalDate.MIN, suggestion.lastSeen ?: LocalDate.MIN)
+                        .takeIf { it != LocalDate.MIN }
+                )
+            }
+        }
+        return byKey.values.sortedWith(SUGGESTION_ORDER)
+    }
+
+    private fun pickDisplayName(a: String, b: String): String {
+        val byScore = compareValues(displayScore(a), displayScore(b))
+        if (byScore != 0) return if (byScore > 0) a else b
+        return if (a.length >= b.length) a else b
+    }
+
+    private val SUGGESTION_ORDER: Comparator<TeacherSuggestion> =
+        compareByDescending<TeacherSuggestion> { it.lastSeen ?: LocalDate.MIN }
+            .thenByDescending { it.lessonCount }
+            .thenBy { it.displayName.lowercase(Locale.ROOT) }
 
     fun suggest(query: String, candidates: List<TeacherSuggestion>): List<TeacherSuggestion> {
         val q = query.trim().lowercase(Locale.ROOT).replace('ё', 'е')
@@ -281,7 +333,8 @@ object TeacherSuggester {
                     surname == qSurname -> 0
                     surname.startsWith(qSurname) -> 1
                     qSurname.startsWith(surname) -> 2
-                    qSurname.length >= 5 && levenshtein(qSurname, surname) <= 1 -> 3
+                    qSurname.length >= 5 && kotlin.math.abs(qSurname.length - surname.length) <= 1 &&
+                        levenshtein(qSurname, surname) <= 1 -> 3
                     surname.contains(qSurname) -> 4
                     else -> return@mapNotNull null
                 }
@@ -300,15 +353,18 @@ object TeacherSuggester {
         RegexOption.IGNORE_CASE
     )
 
-    /** Сегмент одного преподавателя для отображения; сегменты-степени («к.ф.н.») отбрасываются. */
+    /**
+     * Сегмент одного преподавателя для отображения; сегменты-степени («к.ф.н.») отбрасываются.
+     * Валидность сегмента проверяет вызывающий по каноническому ключу сегмента —
+     * здесь вторая канонизация того же текста на горячем пути не нужна.
+     */
     private fun cleanDisplaySegment(segment: String): String? {
         var text = segment.trim()
         if (text.isEmpty()) return null
         text = DEGREE_TOKEN.replace(text, "")
         text = LEADING_TITLE.replace(text, "")
         text = text.trim().trim(',', ' ', '-')
-        if (text.isEmpty() || TeacherNameCanonicalizer.key(text) == null) return null
-        return text
+        return text.takeIf { it.isNotEmpty() }
     }
 
     private fun bestDisplayName(raws: List<String>): String {
@@ -320,9 +376,11 @@ object TeacherSuggester {
         )?.key.orEmpty()
     }
 
+    private val WORD_SPLIT = Regex("""[\s.,;]+""")
+
     /** Полное ФИО (3+ слов) лучше инициалов («Иванов И.И.»). */
     private fun displayScore(raw: String): Int {
-        val words = raw.split(Regex("""[\s.,;]+""")).count { it.length >= 3 }
+        val words = raw.split(WORD_SPLIT).count { it.length >= 3 }
         return words * 10 + raw.length
     }
 
@@ -351,6 +409,10 @@ object TeacherOccurrenceIndex {
         ownCompoundKey: String? = null
     ): List<TeacherLessonOccurrence> {
         val dayIndex = date.dayOfWeek.value - 1
+        // Ключи запроса — один раз на весь скан индекса, а не на каждую пару:
+        // канонизация преподавателя здесь тоже одна (переиспользуется в dedupKey).
+        val queryKeys = TeacherNameCanonicalizer.keys(teacherQuery)
+        if (queryKeys.isEmpty()) return emptyList()
         val groupsByCompound = index.groups.orEmpty().associateBy { it.compoundKey }
         val accumulated = linkedMapOf<String, MutableAccumulator>()
 
@@ -358,9 +420,10 @@ object TeacherOccurrenceIndex {
             val groupName = groupsByCompound[compound]?.name ?: continue
             for (lesson in lessons.orEmpty()) {
                 if (lesson.dayIndex != dayIndex) continue
-                if (!TeacherNameCanonicalizer.matches(lesson.teacherOrEmpty, teacherQuery)) continue
+                val teacherKeys = TeacherNameCanonicalizer.keys(lesson.teacherOrEmpty)
+                if (!TeacherNameCanonicalizer.matchesCanonicalKeys(teacherKeys, queryKeys)) continue
                 val dedupKey = listOf(
-                    TeacherNameCanonicalizer.multiKey(lesson.teacherOrEmpty),
+                    teacherKeys.sorted().joinToString("+"),
                     PublicLessonKey.canonical(lesson.time).replace(" ", ""),
                     PublicLessonKey.canonical(lesson.subject),
                     PublicLessonKey.canonicalRoom(lesson.room),

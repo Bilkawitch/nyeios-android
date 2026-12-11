@@ -458,12 +458,20 @@ class TeacherScheduleRepository private constructor(private val context: Context
             val teacherFaculties = if (teacherQuery.isNullOrBlank()) {
                 emptySet()
             } else {
-                groups.filter { group ->
-                    group.facultyUid != ownFacultyUid &&
-                        lessonsByCompound[group.compoundKey].orEmpty().any { lesson ->
-                            TeacherNameCanonicalizer.matches(lesson.teacherOrEmpty, teacherQuery)
-                        }
-                }.map { it.facultyUid }.toSet()
+                val queryKeys = TeacherNameCanonicalizer.keys(teacherQuery)
+                if (queryKeys.isEmpty()) {
+                    emptySet()
+                } else {
+                    groups.filter { group ->
+                        group.facultyUid != ownFacultyUid &&
+                            lessonsByCompound[group.compoundKey].orEmpty().any { lesson ->
+                                TeacherNameCanonicalizer.matchesCanonicalKeys(
+                                    TeacherNameCanonicalizer.keys(lesson.teacherOrEmpty),
+                                    queryKeys
+                                )
+                            }
+                    }.map { it.facultyUid }.toSet()
+                }
             }
 
             fun tier(group: PublicGroupInfo): Int = when {

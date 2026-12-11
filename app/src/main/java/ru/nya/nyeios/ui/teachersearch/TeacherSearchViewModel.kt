@@ -4,11 +4,16 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.nya.nyeios.data.changes.ChangesRepository
 import ru.nya.nyeios.data.model.LessonType
@@ -20,6 +25,7 @@ import ru.nya.nyeios.data.model.TeacherLessonOccurrence
 import ru.nya.nyeios.data.model.TeacherOccurrenceIndex
 import ru.nya.nyeios.data.model.TeacherSuggester
 import ru.nya.nyeios.data.model.TeacherSuggestion
+import ru.nya.nyeios.data.model.TeacherWeekIndex
 import ru.nya.nyeios.data.model.WeekSchedule
 import ru.nya.nyeios.data.notes.LessonNotesRepository
 import ru.nya.nyeios.data.repository.TeacherScheduleRepository
@@ -82,13 +88,32 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
     @Volatile
     private var searchedWeekKey: String? = null
 
+    // Пересчёт производного состояния (подсказки/результаты) — всегда фоном и
+    // с дебаунсом: раньше onQueryChange синхронно на Main перестраивал pinned()
+    // по всем кэшам свипов на каждый символ, и ввод вставал намертво.
+    private val reloadMutex = Mutex()
+    private var deriveJob: Job? = null
+
+    // Кэш кандидатов подсказок: статика (история + кэши свипов) пересчитывается
+    // только при смене источников (sourcesVersion), живой индекс — только при
+    // замене его объекта, на каждый символ ввода не пересчитывается ничего.
+    private val candidatesLock = Any()
+    private var sourcesVersion = 0L
+    private var cachedStaticVersion = -1L
+    private var cachedStaticCandidates: List<TeacherSuggestion> = emptyList()
+    private var cachedLiveIndex: TeacherWeekIndex? = null
+    private var cachedLiveCandidates: List<TeacherSuggestion> = emptyList()
+    private var cachedMergedCandidates: List<TeacherSuggestion> = emptyList()
+    private var cachedMergedStaticVersion = -1L
+    private var cachedMergedLiveIndex: TeacherWeekIndex? = null
+
     init {
         viewModelScope.launch { reloadHistory() }
         viewModelScope.launch {
             teacherRepository.weekIndex.collect {
-                recompute()
-                maybeStopEarly()
-                checkOwnFacultyPause()
+                // Ранняя остановка/пауза проверяются после публикации свежего
+                // пересчёта (см. recomputeAsync), а не по устаревшим результатам.
+                recomputeAsync()
             }
         }
         viewModelScope.launch {
@@ -108,23 +133,23 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun onQueryChange(query: String) {
+        // Только само поле — мгновенно на Main. Подсказки и результаты
+        // пересчитаются фоном в recomputeAsync (дебаунс + отмена устаревших).
         _state.update {
             it.copy(query = query, ownFacultyExhausted = false, warningAcknowledged = false)
         }
-        recomputeSuggestions()
-        recompute()
+        recomputeAsync()
     }
 
     fun onSuggestionSelected(suggestion: TeacherSuggestion) {
         _state.update { it.copy(query = suggestion.displayName) }
-        recomputeSuggestions()
-        recompute()
+        recomputeAsync()
         search()
     }
 
     fun onDateSelected(date: LocalDate) {
         _state.update { it.copy(date = date) }
-        recompute()
+        recomputeAsync()
         if (searchedWeekKey != null) {
             search()
         }
@@ -191,9 +216,9 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
                 teacherQuery = current.query,
                 forceRefresh = forceRefresh
             )
-            recompute()
-            maybeStopEarly()
-            checkOwnFacultyPause()
+            // maybeStopEarly/checkOwnFacultyPause сработают после публикации
+            // свежего пересчёта в recomputeAsync — по устаревшим results решать нельзя.
+            recomputeAsync()
         }
     }
 
@@ -217,36 +242,58 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
 
     // ---------------- история / своя группа ----------------
 
-    private suspend fun reloadHistory() {
-        val weeks = withContext(Dispatchers.IO) { notesRepository.loadAllCachedWeeks(null) }
-        cachedWeeks = weeks
-        ownGroupName = weeks.firstNotNullOfOrNull { it.group?.takeIf { g -> g.isNotBlank() } }
+    private data class ReloadedHistory(
+        val entries: List<TeacherHistoryEntry>,
+        val sweepEntries: List<TeacherHistoryEntry>,
+        val pinned: List<TeacherSuggestion>
+    )
 
-        val entries = mutableListOf<TeacherHistoryEntry>()
-        for (week in weeks) {
-            val monday = parseDate(week.startDate) ?: continue
-            week.days.forEachIndexed { dayIndex, day ->
-                val date = monday.plusDays(dayIndex.toLong())
-                for (lesson in day.lessons) {
-                    if (lesson.teacher.isNotBlank()) {
-                        entries += TeacherHistoryEntry(lesson.teacher, date)
+    /**
+     * Вся тяжёлая часть — вне Main: раньше после `withContext(IO)` для недель
+     * остаток (снапшоты изменений из prefs+JSON под синхронизацией, построение
+     * записей, pinned) выполнялся на Main вызывающего потока. Mutex сериализует
+     * параллельные перезагрузки (init + scheduleVersion + первый search).
+     */
+    private suspend fun reloadHistory() {
+        reloadMutex.withLock {
+            val weeks = withContext(Dispatchers.IO) { notesRepository.loadAllCachedWeeks(null) }
+            val loaded = withContext(Dispatchers.Default) {
+                val entries = mutableListOf<TeacherHistoryEntry>()
+                for (week in weeks) {
+                    val monday = parseDate(week.startDate) ?: continue
+                    week.days.forEachIndexed { dayIndex, day ->
+                        val date = monday.plusDays(dayIndex.toLong())
+                        for (lesson in day.lessons) {
+                            if (lesson.teacher.isNotBlank()) {
+                                entries += TeacherHistoryEntry(lesson.teacher, date)
+                            }
+                        }
                     }
                 }
+                for ((weekKey, lessons) in changesRepository.latestScheduleSnapshots()) {
+                    val monday = parseDate(weekKey.substringBefore('_')) ?: continue
+                    for (lesson in lessons) {
+                        if (lesson.teacher.isBlank()) continue
+                        val offset = DAY_OFFSETS[lesson.dayName.lowercase(Locale.ROOT)] ?: 0
+                        entries += TeacherHistoryEntry(lesson.teacher, monday.plusDays(offset.toLong()))
+                    }
+                }
+                ReloadedHistory(
+                    entries = entries,
+                    sweepEntries = teacherRepository.loadCachedTeacherEntries(),
+                    pinned = TeacherSuggester.pinned(entries)
+                )
             }
-        }
-        for ((weekKey, lessons) in changesRepository.latestScheduleSnapshots()) {
-            val monday = parseDate(weekKey.substringBefore('_')) ?: continue
-            for (lesson in lessons) {
-                if (lesson.teacher.isBlank()) continue
-                val offset = DAY_OFFSETS[lesson.dayName.lowercase(Locale.ROOT)] ?: 0
-                entries += TeacherHistoryEntry(lesson.teacher, monday.plusDays(offset.toLong()))
+            cachedWeeks = weeks
+            ownGroupName = weeks.firstNotNullOfOrNull { it.group?.takeIf { g -> g.isNotBlank() } }
+            synchronized(candidatesLock) {
+                historyEntries = loaded.entries
+                cachedSweepEntries = loaded.sweepEntries
+                sourcesVersion++
             }
+            _state.update { it.copy(pinned = loaded.pinned) }
+            recomputeAsync()
         }
-        historyEntries = entries
-        cachedSweepEntries = teacherRepository.loadCachedTeacherEntries()
-        val pinned = TeacherSuggester.pinned(entries)
-        _state.update { it.copy(pinned = pinned) }
-        recomputeSuggestions()
     }
 
     private fun refreshOwnGroupForCurrentWeek() {
@@ -287,36 +334,50 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
 
     // ---------------- производное состояние ----------------
 
-    private fun recomputeSuggestions() {
-        val current = _state.value
-        // Пустой запрос — только закреплённые своей группы. С запросом подсказки
-        // расширяются преподавателями других групп из кэшей публичного свипа
-        // и из живого индекса текущей недели.
-        val candidates = if (current.query.isBlank()) {
-            current.pinned
-        } else {
-            TeacherSuggester.pinned(historyEntries + cachedSweepEntries + liveSweepEntries(current))
-        }
-        _state.update { it.copy(suggestions = TeacherSuggester.suggest(current.query, candidates)) }
-    }
+    private data class DerivedState(
+        val suggestions: List<TeacherSuggestion>,
+        val results: List<TeacherLessonOccurrence>,
+        val status: TeacherDayStatusResolver.Status?,
+        val ownFacultyTotal: Int
+    )
 
-    private fun liveSweepEntries(current: TeacherSearchUiState): List<TeacherHistoryEntry> {
-        val (monday, sunday) = weekRange(current.date)
-        val index = teacherRepository.weekIndex.value
-            ?.takeIf { it.weekKey == weekKey(monday, sunday) } ?: return emptyList()
-        val start = parseDate(index.startDate) ?: return emptyList()
-        return index.lessonsByCompound.orEmpty().values.flatMap { lessons ->
-            lessons.orEmpty().mapNotNull { lesson ->
-                lesson.teacherOrEmpty.takeIf { it.isNotBlank() }?.let { teacher ->
-                    TeacherHistoryEntry(teacher, start.plusDays(lesson.dayIndex.toLong()))
+    /**
+     * Единственная точка пересчёта производного состояния. Работает фоном
+     * (Dispatchers.Default), с дебаунсом: каждый новый вызов отменяет предыдущий,
+     * устаревший результат не публикуется. Раньше это вызывалось синхронно
+     * на каждый символ ввода — на Main, дважды за символ.
+     */
+    private fun recomputeAsync() {
+        deriveJob?.cancel()
+        deriveJob = viewModelScope.launch {
+            delay(DERIVE_DEBOUNCE_MS)
+            val snapshot = _state.value
+            val derived = withContext(Dispatchers.Default) {
+                computeDerived(snapshot)
+            }
+            if (!isActive) return@launch
+            _state.update { current ->
+                if (current.query != snapshot.query || current.date != snapshot.date) {
+                    current
+                } else {
+                    current.copy(
+                        suggestions = derived.suggestions,
+                        results = derived.results,
+                        status = derived.status,
+                        ownFacultyTotal = derived.ownFacultyTotal
+                    )
                 }
+            }
+            if (_state.value.query == snapshot.query && _state.value.date == snapshot.date) {
+                maybeStopEarly()
+                checkOwnFacultyPause()
             }
         }
     }
 
-    private fun recompute() {
-        val current = _state.value
-        val (monday, sunday) = weekRange(current.date)
+    /** Чистый пересчёт по снимку состояния; вызывать только с фонового диспетчера. */
+    private fun computeDerived(snapshot: TeacherSearchUiState): DerivedState {
+        val (monday, sunday) = weekRange(snapshot.date)
         val key = weekKey(monday, sunday)
         val index = teacherRepository.weekIndex.value?.takeIf { it.weekKey == key }
         val ownGroup = index?.groups.orEmpty().firstOrNull {
@@ -328,31 +389,76 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         } else {
             index?.groups.orEmpty().count { it.facultyUid == ownGroup.facultyUid }
         }
-        val results = if (index == null || current.query.isBlank()) {
+        val results = if (index == null || snapshot.query.isBlank()) {
             emptyList()
         } else {
-            TeacherOccurrenceIndex.build(index, current.date, current.query, ownCompound)
+            TeacherOccurrenceIndex.build(index, snapshot.date, snapshot.query, ownCompound)
         }
-        val isToday = current.date == todayMoscow()
-        _state.update {
-            it.copy(
-                results = results,
-                ownFacultyTotal = ownFacultyTotal,
-                status = if (isToday && results.isNotEmpty()) {
-                    TeacherDayStatusResolver.resolve(results, LocalTime.now(moscowZone()))
-                } else if (isToday && index != null && TeacherScheduleRepository.isComplete(index)) {
-                    // «Нет пар» — только по полной неделе: пока свип идёт или
-                    // остановлен рано, пустой результат ничего не доказывает.
-                    TeacherDayStatusResolver.Status.NoLessons
+        val isToday = snapshot.date == todayMoscow()
+        val status = if (isToday && results.isNotEmpty()) {
+            TeacherDayStatusResolver.resolve(results, LocalTime.now(moscowZone()))
+        } else if (isToday && index != null && TeacherScheduleRepository.isComplete(index)) {
+            // «Нет пар» — только по полной неделе: пока свип идёт или
+            // остановлен рано, пустой результат ничего не доказывает.
+            TeacherDayStatusResolver.Status.NoLessons
+        } else {
+            null
+        }
+        // Пустой запрос — только закреплённые своей группы. С запросом подсказки
+        // расширяются преподавателями других групп из кэшей публичного свипа
+        // и из живого индекса текущей недели (кэш кандидатов — allCandidates).
+        val suggestions = if (snapshot.query.isBlank()) {
+            snapshot.pinned
+        } else {
+            TeacherSuggester.suggest(snapshot.query, allCandidates(index)).take(MAX_SUGGESTIONS)
+        }
+        return DerivedState(suggestions, results, status, ownFacultyTotal)
+    }
+
+    /**
+     * Кандидаты подсказок из всех источников, но с кэшем: статика
+     * (история + кэшированные индексы свипов) канонизируется один раз на версию
+     * источников, живой индекс — один раз на свой объект. На каждый символ
+     * ввода здесь только чтение кэша и merge-сравнение ссылок.
+     */
+    private fun allCandidates(index: TeacherWeekIndex?): List<TeacherSuggestion> {
+        synchronized(candidatesLock) {
+            if (cachedStaticVersion != sourcesVersion) {
+                cachedStaticCandidates = TeacherSuggester.pinned(historyEntries + cachedSweepEntries)
+                cachedStaticVersion = sourcesVersion
+            }
+            if (cachedLiveIndex !== index) {
+                cachedLiveCandidates = if (index == null) {
+                    emptyList()
                 } else {
-                    null
+                    TeacherSuggester.pinned(liveSweepEntries(index))
                 }
-            )
+                cachedLiveIndex = index
+            }
+            if (cachedMergedStaticVersion != cachedStaticVersion || cachedMergedLiveIndex !== index) {
+                cachedMergedCandidates = TeacherSuggester.merge(cachedStaticCandidates, cachedLiveCandidates)
+                cachedMergedStaticVersion = cachedStaticVersion
+                cachedMergedLiveIndex = index
+            }
+            return cachedMergedCandidates
         }
-        recomputeSuggestions()
+    }
+
+    private fun liveSweepEntries(index: TeacherWeekIndex): List<TeacherHistoryEntry> {
+        val start = parseDate(index.startDate) ?: return emptyList()
+        return index.lessonsByCompound.orEmpty().values.flatMap { lessons ->
+            lessons.orEmpty().mapNotNull { lesson ->
+                lesson.teacherOrEmpty.takeIf { it.isNotBlank() }?.let { teacher ->
+                    TeacherHistoryEntry(teacher, start.plusDays(lesson.dayIndex.toLong()))
+                }
+            }
+        }
     }
 
     companion object {
+        private const val DERIVE_DEBOUNCE_MS = 120L
+        private const val MAX_SUGGESTIONS = 30
+
         private val FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)
 
