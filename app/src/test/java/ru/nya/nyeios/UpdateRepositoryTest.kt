@@ -1,9 +1,13 @@
 package ru.nya.nyeios
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.nya.nyeios.data.model.UpdateInfo
 import ru.nya.nyeios.data.update.AppVersion
+import ru.nya.nyeios.data.update.pendingUpdateOrNull
 
 class UpdateRepositoryTest {
 
@@ -97,6 +101,25 @@ class UpdateRepositoryTest {
         val vNew = AppVersion.parse("0.2.1")
         val vOld = AppVersion.parse("0.2.0")
         assertTrue("0.2.1 should be newer than 0.2.0", vNew > vOld)
+    }
+
+    @Test
+    fun `cached update newer than local version stays pending`() {
+        val cached = UpdateInfo("0.5.0", "", "https://example.com/NyEIOS-0.5.0.apk", 1L)
+        assertEquals(cached, pendingUpdateOrNull(cached, "0.4.6"))
+    }
+
+    @Test
+    fun `cached update not newer than local version is discarded`() {
+        val same = UpdateInfo("0.4.6", "", "https://example.com/NyEIOS-0.4.6.apk", 1L)
+        val older = UpdateInfo("0.4.5", "", "https://example.com/NyEIOS-0.4.5.apk", 1L)
+        assertNull(pendingUpdateOrNull(same, "0.4.6"))
+        assertNull(pendingUpdateOrNull(older, "0.4.6"))
+    }
+
+    @Test
+    fun `no cached update means nothing pending`() {
+        assertNull(pendingUpdateOrNull(null, "0.4.6"))
     }
 
     @Test

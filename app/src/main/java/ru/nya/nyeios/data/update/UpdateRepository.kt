@@ -54,6 +54,13 @@ data class GithubRateLimitState(
     val isLow: Boolean = remaining != null && remaining < 30
 )
 
+/**
+ * Закэшированное обновление остаётся «висящим», только если оно новее
+ * установленной версии; иначе (нет кэша / версия уже установлена) — null.
+ */
+fun pendingUpdateOrNull(cached: UpdateInfo?, localVersion: String): UpdateInfo? =
+    cached?.takeIf { AppVersion.parse(it.version) > AppVersion.parse(localVersion) }
+
 class UpdateRepository private constructor(private val context: Context) {
 
     private val prefs: SharedPreferences =
@@ -79,6 +86,9 @@ class UpdateRepository private constructor(private val context: Context) {
      *   Такой ответ **НЕ расходует квоту rate limit (60 запросов/час)**.
      * - Проверка выполняется при каждом холодном старте приложения.
      * - Защита от спама: минимальный интервал [MIN_INTERVAL_MS] (15 сек).
+     * - Если проверка недоступна (интервал, лимит API, ошибка сети), возвращается
+     *   закэшированное обновление, пока оно новее установленной версии, — иначе
+     *   известный апдейт молча терялся до ручной проверки.
      */
     fun checkForUpdate(forceCheck: Boolean = false): UpdateInfo? {
         val now = System.currentTimeMillis()
@@ -96,9 +106,10 @@ class UpdateRepository private constructor(private val context: Context) {
         }
 
         if (!forceCheck) {
-            // Защита от дублирующих запросов при пересоздании активности
+            // Защита от дублирующих запросов при пересоздании активности:
+            // сеть не дёргаем, но известное обновление не теряем.
             if (now - lastChecked < MIN_INTERVAL_MS) {
-                return null
+                return cachedPendingUpdate()
             }
 
             // Проверка лимита GitHub API: если окно ещё не сбросилось и запросы исчерпаны
@@ -109,7 +120,7 @@ class UpdateRepository private constructor(private val context: Context) {
                     message = AppLocale.pick("Лимит GitHub API (60/час) исчерпан", "GitHub API rate limit (60/hour) exhausted"),
                     details = AppLocale.pick("Автопроверка отложена. Сброс лимита через ~$minsLeft мин.", "Automatic check postponed. Rate limit resets in ~$minsLeft min.")
                 )
-                return null
+                return cachedPendingUpdate()
             }
         }
 
@@ -143,22 +154,8 @@ class UpdateRepository private constructor(private val context: Context) {
                     prefs.edit().putLong(KEY_LAST_CHECKED, now).apply()
                     val remText = if (remHeader != null) AppLocale.pick(" (осталось $remHeader/60 зап/ч)", " ($remHeader/60 requests left per hour)") else ""
 
-                    // Проверяем, было ли ранее обнаружено более новое обновление, которое ещё не установили
-                    val cachedJson = prefs.getString(KEY_CACHED_UPDATE_JSON, null)
-                    var pendingUpdate: UpdateInfo? = null
-                    if (!cachedJson.isNullOrEmpty()) {
-                        try {
-                            val cachedInfo = gson.fromJson(cachedJson, UpdateInfo::class.java)
-                            if (cachedInfo != null) {
-                                if (isNewer(cachedInfo.version, localVersion)) {
-                                    pendingUpdate = cachedInfo
-                                } else {
-                                    // Кэшированное обновление больше не актуально (уже на этой или более новой версии)
-                                    prefs.edit().remove(KEY_CACHED_UPDATE_JSON).apply()
-                                }
-                            }
-                        } catch (e: Exception) { /* игнорируем ошибку парсинга кэша */ }
-                    }
+                    // Ранее найденное обновление из кэша (если ещё актуально)
+                    val pendingUpdate = cachedPendingUpdate()
 
                     if (pendingUpdate != null) {
                         NetworkLogger.logInfo(
@@ -185,7 +182,7 @@ class UpdateRepository private constructor(private val context: Context) {
                         message = AppLocale.pick("Лимит GitHub API (60/час) исчерпан (HTTP 403)", "GitHub API rate limit (60/hour) exhausted (HTTP 403)"),
                         details = AppLocale.pick("Сброс лимита через ~$minsLeft мин.", "Rate limit resets in ~$minsLeft min.")
                     )
-                    return null
+                    return cachedPendingUpdate()
                 }
 
                 if (!response.isSuccessful) {
@@ -194,11 +191,11 @@ class UpdateRepository private constructor(private val context: Context) {
                         message = AppLocale.pick("GitHub API вернул HTTP ${response.code}", "GitHub API returned HTTP ${response.code}"),
                         details = "URL: $RELEASES_URL"
                     )
-                    return null
+                    return cachedPendingUpdate()
                 }
 
                 // 3. HTTP 200 OK — свежие данные релиза
-                val body = response.body?.string() ?: return null
+                val body = response.body?.string() ?: return cachedPendingUpdate()
                 val newEtag = response.header("ETag")
                 prefs.edit()
                     .putLong(KEY_LAST_CHECKED, now)
@@ -209,9 +206,9 @@ class UpdateRepository private constructor(private val context: Context) {
                     }
                     .apply()
 
-                val dto = gson.fromJson(body, GithubReleaseDto::class.java) ?: return null
+                val dto = gson.fromJson(body, GithubReleaseDto::class.java) ?: return cachedPendingUpdate()
                 val release = GithubRelease(
-                    tagName = dto.tagName ?: return null,
+                    tagName = dto.tagName ?: return cachedPendingUpdate(),
                     body = dto.body.orEmpty(),
                     assets = dto.assets?.map {
                         GithubAsset(
@@ -235,7 +232,7 @@ class UpdateRepository private constructor(private val context: Context) {
 
                 val apkAsset = release.assets.firstOrNull {
                     it.name.startsWith("NyEIOS-") && it.name.endsWith(".apk")
-                } ?: return null
+                } ?: return cachedPendingUpdate()
 
                 val updateInfo = UpdateInfo(
                     version = release.tagName.trimStart('v', 'V'),
@@ -262,8 +259,29 @@ class UpdateRepository private constructor(private val context: Context) {
                 message = AppLocale.pick("Ошибка при проверке обновлений", "Failed to check for updates"),
                 error = e
             )
-            null
+            // Сеть могла отсутствовать при холодном старте — не теряем известное обновление.
+            cachedPendingUpdate()
         }
+    }
+
+    /**
+     * Закэшированное ранее найденное обновление, если оно всё ещё новее
+     * установленной версии; протухший кэш при этом удаляется.
+     */
+    private fun cachedPendingUpdate(): UpdateInfo? {
+        val json = prefs.getString(KEY_CACHED_UPDATE_JSON, null)
+        val cached = json?.takeIf { it.isNotEmpty() }?.let {
+            try {
+                gson.fromJson(it, UpdateInfo::class.java)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val pending = pendingUpdateOrNull(cached, localVersion)
+        if (cached != null && pending == null) {
+            prefs.edit().remove(KEY_CACHED_UPDATE_JSON).apply()
+        }
+        return pending
     }
 
     /**
