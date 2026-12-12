@@ -1254,7 +1254,9 @@ fun LessonCard(
             .background(ru.nya.nyeios.ui.theme.NierPanelAlt)
             .border(
                 width = if (isOngoing) (borderWidth + 0.5.dp) else borderWidth,
-                color = if (isOngoing) ru.nya.nyeios.ui.theme.NierGreen else ru.nya.nyeios.ui.theme.NierBorderLight
+                color = UiPreferencesManager.borderColor(
+                    if (isOngoing) ru.nya.nyeios.ui.theme.NierGreen else ru.nya.nyeios.ui.theme.NierBorderLight
+                )
             )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

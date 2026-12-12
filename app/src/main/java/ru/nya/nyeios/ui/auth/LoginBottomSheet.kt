@@ -146,7 +146,7 @@ fun LoginBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(UiPreferencesManager.borderWidth, NierBorder)
+                    .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierBorder))
                     .background(NierPanelAlt)
             ) {
                 Column {
@@ -367,7 +367,7 @@ fun LoginBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(UiPreferencesManager.borderWidth, NierBorder)
+                    .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierBorder))
                     .background(NierPanelAlt)
                     .clickable {
                         scope.launch { tracker.measureEiosPing() }

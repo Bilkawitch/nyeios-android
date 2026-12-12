@@ -251,7 +251,7 @@
     <string name="theme_animations_title">Анимации переходов</string>
     <string name="theme_animations_desc">ШТОРКИ, МАРШРУТЫ, ШЕВРОНЫ</string>
     <string name="theme_thick_borders_title">Усиленный контраст рамок</string>
-    <string name="theme_thick_borders_desc">1 DP → 2 DP BORDER</string>
+    <string name="theme_thick_borders_desc">2 DP · ТЕМНЕЕ / КОНТРАСТНЕЕ</string>
     <string name="theme_show_seconds_title">Секунды в индикаторе свежести</string>
     <string name="theme_show_seconds_desc">ФОРМАТ ЧЧ:ММ:СС</string>
     <string name="theme_ui_section_title">[ 04 · ИНТЕРФЕЙС ]</string>
@@ -763,11 +763,11 @@
     <string name="settings_menu_panel_theme">Выбор темы</string>
     <string name="settings_menu_panel_language">Выбор языка</string>
     <string name="settings_menu_lang_system">Системный</string>
-    <string name="settings_menu_main">Главная</string>
+    <string name="settings_menu_main">Общие настройки</string>
     <string name="settings_menu_theme">Тема</string>
     <string name="settings_menu_language">Язык</string>
     <string name="settings_menu_version">Версия</string>
-    <string name="settings_menu_score_history">История баллов</string>
+    <string name="settings_menu_score_history">Экспорт баллов</string>
     <string name="teacher_search_title">Поиск преподавателя</string>
     <string name="teacher_search_open">Найти преподавателя</string>
     <string name="teacher_search_open_desc">Где преподаватель сейчас: пара, аудитория и маршрут по карте — по всем группам.</string>

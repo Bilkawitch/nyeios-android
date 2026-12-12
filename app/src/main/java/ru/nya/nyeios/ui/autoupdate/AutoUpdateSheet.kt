@@ -146,7 +146,7 @@ fun AutoUpdateSheet(
                 .fillMaxWidth(0.92f)
                 .heightIn(max = screenHeight * 0.86f)
                 .background(NierPanel)
-                .border(UiPreferencesManager.borderWidth, NierBorder)
+                .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierBorder))
         ) {
             // Заголовочная плашка панели
             Row(

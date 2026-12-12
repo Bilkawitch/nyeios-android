@@ -130,7 +130,7 @@ fun LoginFullscreenGate(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(NierRed.copy(alpha = 0.08f))
-                    .border(UiPreferencesManager.borderWidth, NierRed)
+                    .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierRed))
                     .padding(10.dp)
             ) {
                 Row(
@@ -170,7 +170,7 @@ fun LoginFullscreenGate(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(UiPreferencesManager.borderWidth, NierBorder)
+                    .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierBorder))
                     .background(NierPanelAlt)
             ) {
                 Column {
@@ -403,7 +403,7 @@ fun LoginFullscreenGate(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(UiPreferencesManager.borderWidth, NierBorder)
+                    .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierBorder))
                     .background(NierPanelAlt)
                     .clickable {
                         scope.launch { tracker.measureEiosPing() }

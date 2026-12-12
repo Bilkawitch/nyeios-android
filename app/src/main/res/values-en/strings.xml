@@ -251,7 +251,7 @@
     <string name="theme_animations_title">Transition animations</string>
     <string name="theme_animations_desc">SHEETS, ROUTES, CHEVRONS</string>
     <string name="theme_thick_borders_title">High-contrast borders</string>
-    <string name="theme_thick_borders_desc">1 DP → 2 DP BORDER</string>
+    <string name="theme_thick_borders_desc">2 DP · DARKER / MORE CONTRAST</string>
     <string name="theme_show_seconds_title">Seconds in sync indicator</string>
     <string name="theme_show_seconds_desc">FORMAT HH:MM:SS</string>
     <string name="theme_ui_section_title">[ 04 · INTERFACE ]</string>
@@ -755,11 +755,11 @@
     <string name="settings_menu_panel_theme">Theme</string>
     <string name="settings_menu_panel_language">Language</string>
     <string name="settings_menu_lang_system">System</string>
-    <string name="settings_menu_main">Main</string>
+    <string name="settings_menu_main">General settings</string>
     <string name="settings_menu_theme">Theme</string>
     <string name="settings_menu_language">Language</string>
     <string name="settings_menu_version">Version</string>
-    <string name="settings_menu_score_history">Score history</string>
+    <string name="settings_menu_score_history">Export scores</string>
     <string name="teacher_search_title">Teacher search</string>
     <string name="teacher_search_open">Find a teacher</string>
     <string name="teacher_search_open_desc">Where the teacher is now: lesson, room and route on the map — across all groups.</string>
