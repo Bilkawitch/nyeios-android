@@ -260,6 +260,10 @@ class TeacherScheduleRepository private constructor(private val context: Context
         )
         var sweepError: String? = null
         val sweepStartedAt = System.currentTimeMillis()
+        // Период доказан опубликованным, если в индексе уже есть пары (прошлый частичный
+        // свип) или в этом свипе встретилась таблица/разрешённая группа. Без этого признака
+        // NoTable трактуется как «период не опубликован», с ним — как «мёртвая» группа.
+        var periodProven = index.lessonsByCompound.orEmpty().values.any { it.isNotEmpty() }
         NetworkLogger.logInfo(
             "TEACHER-SWEEP",
             "Старт свипа недели $weekKey: групп всего ${groups.size}, в очереди ${queue.size}"
@@ -320,6 +324,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                         when (result) {
                             is FetchResult.Success -> {
                                 successInBatch = true
+                                periodProven = true
                                 noTableStreak = 0
                                 noTableFaculties.clear()
                                 retriedGroups -= compound
@@ -332,12 +337,37 @@ class TeacherScheduleRepository private constructor(private val context: Context
                                 }
                             }
 
+                            is FetchResult.EmptyConfirmed -> {
+                                successInBatch = true
+                                periodProven = true
+                                noTableStreak = 0
+                                noTableFaculties.clear()
+                                retriedGroups -= compound
+                                fetched += compound
+                                failed -= compound
+                                lessons.remove(compound)
+                            }
+
                             is FetchResult.NoTable -> {
-                                // Таблицы нет: неделя скорее всего не опубликована. Группу НЕ
-                                // помечаем скачанной (иначе пустой недостоверный индекс залипнет
-                                // как полный), в этой сессии свипа повторно не пробуем.
-                                noTableStreak++
-                                groupsById[compound]?.facultyUid?.let { noTableFaculties += it }
+                                if (periodProven) {
+                                    // Неделя уже доказана опубликованной: группа просто не привязана
+                                    // к периоду в 1С («мёртвая») — пустая, а не маркер неопубликованности.
+                                    // Живой кейс: возобновление свипа, где в очереди остались только
+                                    // такие группы, раньше ложно падало в period_unpublished.
+                                    successInBatch = true
+                                    noTableStreak = 0
+                                    noTableFaculties.clear()
+                                    retriedGroups -= compound
+                                    fetched += compound
+                                    failed -= compound
+                                    lessons.remove(compound)
+                                } else {
+                                    // Период ещё ничем не доказан: серия таких ответов = неделя
+                                    // не опубликована. Группу НЕ помечаем скачанной, повторно
+                                    // в этой сессии свипа не пробуем.
+                                    noTableStreak++
+                                    groupsById[compound]?.facultyUid?.let { noTableFaculties += it }
+                                }
                             }
 
                             is FetchResult.TransientFailure -> {
@@ -464,7 +494,18 @@ class TeacherScheduleRepository private constructor(private val context: Context
     private sealed interface FetchResult {
         data class Success(val lessons: List<PublicLesson>) : FetchResult
 
-        /** Таблицы в ответе нет: период не опубликован. Это не транзиентная ошибка и не пустая неделя. */
+        /**
+         * Таблицы нет, но группа разрешилась (имя в заголовке): неделя опубликована,
+         * пар у группы нет. Заодно доказывает опубликованность периода для свипа.
+         */
+        data object EmptyConfirmed : FetchResult
+
+        /**
+         * Таблицы нет и группа не разрешилась. ambiguous: либо период не опубликован
+         * (тогда так ответят все группы), либо группа «мёртвая» — не привязана к периоду
+         * в 1С и не разрешится никогда. Различает только уже доказанная опубликованность
+         * периода в текущем свипе/индексе (см. periodProven в цикле свипа).
+         */
         data object NoTable : FetchResult
 
         data class TransientFailure(val retryAfterMs: Long? = null) : FetchResult
@@ -509,8 +550,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                 !response.isSuccessful -> FetchResult.Failure
                 else -> when (val parsed = PublicScheduleParser.parseWeekResult(response.body?.string().orEmpty())) {
                     is PublicScheduleParser.WeekParseResult.Table -> FetchResult.Success(parsed.lessons)
-                    // Группа разрешилась, пар нет: неделя опубликована, группа подтверждено пуста.
-                    PublicScheduleParser.WeekParseResult.EmptyConfirmed -> FetchResult.Success(emptyList())
+                    PublicScheduleParser.WeekParseResult.EmptyConfirmed -> FetchResult.EmptyConfirmed
                     PublicScheduleParser.WeekParseResult.NoTable -> FetchResult.NoTable
                 }
             }
