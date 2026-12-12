@@ -26,12 +26,8 @@ object ChangelogHistory {
                         title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),
                         items = listOf(
                             AppLocale.pick(
-                                "Поиск преподавателя стал заметно быстрее при повторных запросах: приложение запоминает, в каких группах преподаватель уже встречался, и в первую очередь проверяет именно их, а не перебирает весь университет. Результат частичной проверки теперь честно помечается («проверено N из 247 групп»).",
-                                "Teacher Search is much faster on repeat lookups: the app remembers which groups the teacher has taught before and checks those first instead of scanning the whole university. Partial results are now clearly marked (“checked N of 247 groups”)."
-                            ),
-                            AppLocale.pick(
-                                "Свип расписания стал бережнее к серверу вуза: адаптивный темп запросов вместо жёстких пауз, серия ответов без таблицы больше не выглядит как «пустая неделя», а при сильном троттлинге поиск останавливается с сохранением частичных результатов вместо зависания.",
-                                "The schedule sweep is gentler on the university server: adaptive request pacing instead of hard pauses, a run of table-less responses no longer masquerades as an “empty week”, and heavy throttling now stops the search with partial results saved instead of hanging."
+                                "Продолжаем полировать Поиск преподавателя. Теперь быстрее и аккуратнее.",
+                                "Continuing to polish Teacher Search. Now faster and gentler."
                             ),
                             AppLocale.pick(
                                 "При первом открытии поиска преподавателя теперь показывается предупреждение: функция читает большой объём данных с сайта вуза, поэтому возможны ограничения и баны по IP и учётной записи — использование на свой страх и риск.",
@@ -43,8 +39,8 @@ object ChangelogHistory {
                         title = AppLocale.pick("АВТООБНОВЛЕНИЕ", "AUTO-UPDATE"),
                         items = listOf(
                             AppLocale.pick(
-                                "Починил автообновление по расписанию: если периодическая работа была отменена системой или производителем телефона, приложение теперь само восстанавливает её при следующем запуске, а не ждёт, пока вы заново переключите настройку.",
-                                "Fixed scheduled auto-update: if the periodic work was cancelled by the system or the phone maker, the app now restores it on the next launch instead of waiting for you to toggle the setting again."
+                                "Перенастроил поломанную в прошлых версиях систему авто-обновления с сайта. Теперь работает.",
+                                "Retuned the site auto-update system that was broken in previous versions. It works now."
                             )
                         )
                     )
