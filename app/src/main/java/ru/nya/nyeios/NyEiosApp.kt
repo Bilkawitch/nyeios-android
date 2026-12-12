@@ -2,6 +2,7 @@ package ru.nya.nyeios
 
 import android.app.Application
 import androidx.work.Configuration
+import ru.nya.nyeios.data.autoupdate.AutoUpdateScheduler
 import ru.nya.nyeios.data.floormap.FloorMapRepository
 import ru.nya.nyeios.ui.language.LanguageManager
 
@@ -16,6 +17,9 @@ import ru.nya.nyeios.ui.language.LanguageManager
  *   null/defaults и не блокируют первый кадр (см. FloorMapRepository).
  * - [Configuration.Provider]: WorkManager инициализируется on-demand при первом
  *   `getInstance` (инициализатор из манифеста вырезан) — БД WorkManager не платится на старте.
+ * - [AutoUpdateScheduler.reconcileOnStartup]: сверка периодической работы автообновления
+ *   с сохранёнными настройками на старте процесса (тоже асинхронно на IO) — иначе работу,
+ *   отменённую извне (force-stop/OEM), нечем было бы восстановить.
  */
 class NyEiosApp : Application(), Configuration.Provider {
 
@@ -27,5 +31,6 @@ class NyEiosApp : Application(), Configuration.Provider {
         LanguageManager.init(this)
         LanguageManager.applyProcessLocale()
         FloorMapRepository.kickInitializeAsync(this)
+        AutoUpdateScheduler.reconcileOnStartup(this)
     }
 }
