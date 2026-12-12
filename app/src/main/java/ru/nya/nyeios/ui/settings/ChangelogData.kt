@@ -43,6 +43,19 @@ object ChangelogHistory {
                                 "Retuned the site auto-update system that was broken in previous versions. It works now."
                             )
                         )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("НАСТРОЙКИ", "SETTINGS"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Парочка переименований в шторке настроек, для читаемости.",
+                                "A couple of renames in the settings sheet, for readability."
+                            ),
+                            AppLocale.pick(
+                                "Починил неработающие переключатели интерфейса в настройках.",
+                                "Fixed the broken interface toggles in settings."
+                            )
+                        )
                     )
                 )
             ),
