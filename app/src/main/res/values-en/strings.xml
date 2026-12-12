@@ -800,4 +800,8 @@
     <string name="teacher_search_error_network">Could not load group schedules. Please try again.</string>
     <string name="teacher_search_error_period">The schedule for this week has not been published on the public site yet.</string>
     <string name="teacher_search_error_throttled">The university site has temporarily rate-limited requests. Partial results are saved — try again later.</string>
+    <string name="teacher_search_warning_text">Teacher search reads a fairly large amount of data from the site at once. This does not quite look like “normal” use of the site, and the site does not like it much when used at scale. The feature is already relatively polished, but the risk of restrictions and IP/account bans for the account you make requests from cannot be ruled out.\n\nUse at your own risk. You have been warned.</string>
+    <string name="teacher_search_warning_continue">Continue</string>
+    <string name="teacher_search_warning_continue_countdown">Continue (%1$d)</string>
+    <string name="teacher_search_warning_leave">Leave</string>
 </resources>

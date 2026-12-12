@@ -32,6 +32,10 @@ object ChangelogHistory {
                             AppLocale.pick(
                                 "Свип расписания стал бережнее к серверу вуза: адаптивный темп запросов вместо жёстких пауз, серия ответов без таблицы больше не выглядит как «пустая неделя», а при сильном троттлинге поиск останавливается с сохранением частичных результатов вместо зависания.",
                                 "The schedule sweep is gentler on the university server: adaptive request pacing instead of hard pauses, a run of table-less responses no longer masquerades as an “empty week”, and heavy throttling now stops the search with partial results saved instead of hanging."
+                            ),
+                            AppLocale.pick(
+                                "При первом открытии поиска преподавателя теперь показывается предупреждение: функция читает большой объём данных с сайта вуза, поэтому возможны ограничения и баны по IP и учётной записи — использование на свой страх и риск.",
+                                "Teacher Search now shows a warning on first open: the feature reads a large amount of data from the university site, so rate limits and IP/account bans are possible — use at your own risk."
                             )
                         )
                     ),

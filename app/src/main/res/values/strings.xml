@@ -808,4 +808,8 @@
     <string name="teacher_search_error_network">Не удалось загрузить расписание групп. Попробуйте ещё раз.</string>
     <string name="teacher_search_error_period">Расписание на эту неделю ещё не опубликовано на публичном сайте.</string>
     <string name="teacher_search_error_throttled">Сайт вуза временно ограничил доступ (слишком много запросов). Частичные результаты сохранены — поиск можно повторить позже.</string>
+    <string name="teacher_search_warning_text">Поиск преподавателя считывает довольно большой объем данных с сайта за раз. Это не совсем похоже на «обычное» использование сайта и не очень ему нравится при массовом использовании. Функция уже относительно отточена, но все еще нельзя исключать риск ограничений, банов по IP и по учетной записи от которой вы делаете запросы.\n\nИспользовать на свой страх и риск. Вы были предупреждены.</string>
+    <string name="teacher_search_warning_continue">Продолжить</string>
+    <string name="teacher_search_warning_continue_countdown">Продолжить (%1$d)</string>
+    <string name="teacher_search_warning_leave">Уйти</string>
 </resources>
