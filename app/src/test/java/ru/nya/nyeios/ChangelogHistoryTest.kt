@@ -32,12 +32,12 @@ class ChangelogHistoryTest {
     }
 
     @Test
-    fun testLatestReleaseIs048() {
+    fun testLatestReleaseIs050() {
         val releases = ChangelogHistory.releases
         assertTrue("Changelog should contain releases", releases.isNotEmpty())
 
         val latest = releases.first()
-        assertEquals("Latest release must be 0.4.8", "0.4.8", latest.version)
+        assertEquals("Latest release must be 0.5.0", "0.5.0", latest.version)
         assertTrue("Latest release should have isLatest = true", latest.isLatest)
         assertTrue(
             "Only the newest release may be marked as latest",
