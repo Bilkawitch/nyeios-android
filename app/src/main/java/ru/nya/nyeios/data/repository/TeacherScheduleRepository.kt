@@ -33,6 +33,7 @@ import ru.nya.nyeios.data.model.TeacherHistoryEntry
 import ru.nya.nyeios.data.model.TeacherHistoryIndex
 import ru.nya.nyeios.data.model.TeacherNameCanonicalizer
 import ru.nya.nyeios.data.model.TeacherWeekIndex
+import ru.nya.nyeios.data.net.NetworkLogger
 import ru.nya.nyeios.data.parser.PublicScheduleParser
 import java.io.File
 import java.time.LocalDate
@@ -258,6 +259,11 @@ class TeacherScheduleRepository private constructor(private val context: Context
             failedGroups = index.failedGroupIds.size
         )
         var sweepError: String? = null
+        val sweepStartedAt = System.currentTimeMillis()
+        NetworkLogger.logInfo(
+            "TEACHER-SWEEP",
+            "Старт свипа недели $weekKey: групп всего ${groups.size}, в очереди ${queue.size}"
+        )
         try {
             // Пейсинг стартов запросов вместо фиксированных пауз между батчами:
             // первые BURST_REQUESTS идут без задержки, дальше — адаптивный интервал.
@@ -270,7 +276,6 @@ class TeacherScheduleRepository private constructor(private val context: Context
             var noTableStreak = 0
             val noTableFaculties = mutableSetOf<String>()
             val retriedGroups = mutableSetOf<String>()
-            val sweepStartedAt = System.currentTimeMillis()
             while (queue.isNotEmpty()) {
                 if (currentWeekKey != weekKey) return
                 if (System.currentTimeMillis() - sweepStartedAt > SWEEP_TIMEOUT_MS) {
@@ -281,15 +286,14 @@ class TeacherScheduleRepository private constructor(private val context: Context
                     TeacherGroupHistory(byTeacher = historyWorking),
                     currentTeacherQuery.orEmpty()
                 )
-                val reordered = orderGroups(
+                queue = orderGroups(
                     groups = queue,
                     ownGroupName = currentOwnGroupName,
                     teacherQuery = currentTeacherQuery,
                     lessonsByCompound = index.lessonsByCompound.orEmpty(),
-                    historyMarks = marksNow
-                )
-                queue = (reordered.filter { it.compoundKey !in retriedGroups } +
-                    reordered.filter { it.compoundKey in retriedGroups }).toMutableList()
+                    historyMarks = marksNow,
+                    deprioritized = retriedGroups
+                ).toMutableList()
 
                 if (requestCount >= BURST_REQUESTS) {
                     val waitMs = nextStartMs - System.currentTimeMillis()
@@ -385,7 +389,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                     sweepError = "throttled"
                     break
                 }
-                if (noTableStreak >= NO_TABLE_ABORT_COUNT && noTableFaculties.size >= 3) {
+                if (shouldAbortNoTable(noTableStreak, noTableFaculties.size)) {
                     sweepError = "period_unpublished"
                     break
                 }
@@ -403,6 +407,11 @@ class TeacherScheduleRepository private constructor(private val context: Context
                 persist(index)
                 if (historyDirty) persistHistory(historyWorking)
                 if (currentWeekKey == weekKey) {
+                    NetworkLogger.logInfo(
+                        "TEACHER-SWEEP",
+                        "Финиш свипа недели $weekKey за ${System.currentTimeMillis() - sweepStartedAt}мс: " +
+                            "проверено ${index.fetchedGroupIds.size} из ${groups.size}, ошибка=$sweepError"
+                    )
                     _sweepState.value = TeacherSweepState(
                         weekKey = weekKey, isRunning = false,
                         doneGroups = index.fetchedGroupIds.size, totalGroups = groups.size,
@@ -496,6 +505,8 @@ class TeacherScheduleRepository private constructor(private val context: Context
                 !response.isSuccessful -> FetchResult.Failure
                 else -> when (val parsed = PublicScheduleParser.parseWeekResult(response.body?.string().orEmpty())) {
                     is PublicScheduleParser.WeekParseResult.Table -> FetchResult.Success(parsed.lessons)
+                    // Группа разрешилась, пар нет: неделя опубликована, группа подтверждено пуста.
+                    PublicScheduleParser.WeekParseResult.EmptyConfirmed -> FetchResult.Success(emptyList())
                     PublicScheduleParser.WeekParseResult.NoTable -> FetchResult.NoTable
                 }
             }
@@ -729,6 +740,9 @@ class TeacherScheduleRepository private constructor(private val context: Context
         const val MAX_INTERVAL_MS = 8_000L
         const val MAX_CONSECUTIVE_THROTTLE_BATCHES = 6
         const val NO_TABLE_ABORT_COUNT = 5
+
+        /** Второй порог NoTable-абборта: серия подряд в пределах одного факультета (ярус своего факультета). */
+        const val NO_TABLE_ABORT_SINGLE_FACULTY_COUNT = 8
         private const val MAX_RETRY_AFTER_MS = 60_000L
         private const val COOLDOWN_JITTER_MS = 500L
         private const val SWEEP_TIMEOUT_MS = 15L * 60 * 1000
@@ -752,16 +766,18 @@ class TeacherScheduleRepository private constructor(private val context: Context
          * Порядок обхода: сначала точные группы из истории преподавателя
          * ([historyMarks]: сначала своего факультета, потом чужих; внутри —
          * точные совпадения раньше тёзок, свежие раньше старых), затем остальной
-         * свой факультет, затем факультеты, где преподаватель уже найден в
-         * загруженной части индекса, затем все остальные (очная форма раньше
-         * заочной, дальше по имени группы).
+         * свой факультет и факультеты, где преподаватель уже найден в загруженной
+         * части индекса: если на своём хитов ещё нет, а на чужом преподаватель уже
+         * подтвердился (хоть в другой день), чужой факультет идёт раньше своего.
+         * Дальше все остальные (очная форма раньше заочной, по имени группы).
          */
         fun orderGroups(
             groups: List<PublicGroupInfo>,
             ownGroupName: String?,
             teacherQuery: String?,
             lessonsByCompound: Map<String, List<PublicLesson>>,
-            historyMarks: Map<String, TeacherHistoryIndex.Tier0Mark> = emptyMap()
+            historyMarks: Map<String, TeacherHistoryIndex.Tier0Mark> = emptyMap(),
+            deprioritized: Set<String> = emptySet()
         ): List<PublicGroupInfo> {
             fun canonicalName(value: String): String =
                 value.trim().lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
@@ -769,37 +785,47 @@ class TeacherScheduleRepository private constructor(private val context: Context
             val ownFacultyUid = ownGroupName
                 ?.let { name -> groups.firstOrNull { canonicalName(it.name) == canonicalName(name) } }
                 ?.facultyUid
-            val teacherFaculties = if (teacherQuery.isNullOrBlank()) {
-                emptySet()
+            val matchedFaculties = if (teacherQuery.isNullOrBlank()) {
+                emptySet<String>()
             } else {
                 val queryKeys = TeacherNameCanonicalizer.keys(teacherQuery)
                 if (queryKeys.isEmpty()) {
                     emptySet()
                 } else {
                     groups.filter { group ->
-                        group.facultyUid != ownFacultyUid &&
-                            lessonsByCompound[group.compoundKey].orEmpty().any { lesson ->
-                                TeacherNameCanonicalizer.matchesCanonicalKeys(
-                                    TeacherNameCanonicalizer.keys(lesson.teacherOrEmpty),
-                                    queryKeys
-                                )
-                            }
+                        lessonsByCompound[group.compoundKey].orEmpty().any { lesson ->
+                            TeacherNameCanonicalizer.matchesCanonicalKeys(
+                                TeacherNameCanonicalizer.keys(lesson.teacherOrEmpty),
+                                queryKeys
+                            )
+                        }
                     }.map { it.facultyUid }.toSet()
                 }
             }
+            val teacherFaculties = matchedFaculties.filter { it != ownFacultyUid }.toSet()
+            val ownFacultyHasHit = ownFacultyUid != null && ownFacultyUid in matchedFaculties
 
             val tier0Ids = historyMarks.keys.intersect(groups.map { it.compoundKey }.toSet())
+            // Преподаватель подтвердился на чужом факультете (хоть в другой день недели),
+            // а на своём факультете хитов ещё нет: его факультет логичнее остатка своего.
             fun tier(group: PublicGroupInfo): Int = when {
                 group.compoundKey in tier0Ids ->
                     if (ownFacultyUid != null && group.facultyUid == ownFacultyUid) 0 else 1
 
-                ownFacultyUid != null && group.facultyUid == ownFacultyUid -> 2
-                group.facultyUid in teacherFaculties -> 3
+                ownFacultyUid != null && group.facultyUid == ownFacultyUid ->
+                    if (ownFacultyHasHit) 2 else 3
+
+                group.facultyUid in teacherFaculties ->
+                    if (ownFacultyHasHit) 3 else 2
+
                 else -> 4
             }
             return groups.sortedWith(
                 compareBy<PublicGroupInfo> { tier(it) }
                     .thenBy { if (historyMarks[it.compoundKey]?.exact == true) 0 else 1 }
+                    // Транзиентно упавшая группа теряет приоритет только внутри своего яруса:
+                    // иначе ярус 0 не доберётся до конца свипа и ранняя остановка не сработает.
+                    .thenBy { if (it.compoundKey in deprioritized) 1 else 0 }
                     .thenByDescending {
                         TeacherHistoryIndex.weekDate(historyMarks[it.compoundKey]?.lastSeenWeek)?.toEpochDay()
                             ?: Long.MIN_VALUE
@@ -833,6 +859,16 @@ class TeacherScheduleRepository private constructor(private val context: Context
         /** Свип прерывается после стольких подряд троттл-бачей без единого успеха. */
         fun shouldAbortThrottle(consecutiveTransientBatches: Int): Boolean =
             consecutiveTransientBatches >= MAX_CONSECUTIVE_THROTTLE_BATCHES
+
+        /**
+         * Абборт по серии NoTable: либо серия по нескольким факультетам, либо длинная
+         * серия в пределах одного (ярус своего факультета идёт одним факультетом —
+         * без второго порога свип там сжёг бы все 9–32 запроса и встал на паузу,
+         * так и не показав period_unpublished).
+         */
+        fun shouldAbortNoTable(streak: Int, distinctFaculties: Int): Boolean =
+            streak >= NO_TABLE_ABORT_SINGLE_FACULTY_COUNT ||
+                (streak >= NO_TABLE_ABORT_COUNT && distinctFaculties >= 3)
 
         fun isFresh(savedAt: Long, now: Long, ttlMs: Long): Boolean =
             savedAt > 0 && now - savedAt < ttlMs

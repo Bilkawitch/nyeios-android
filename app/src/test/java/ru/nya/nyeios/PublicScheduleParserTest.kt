@@ -128,6 +128,34 @@ class PublicScheduleParserTest {
     }
 
     @Test
+    fun weekParseResultDistinguishesEmptyConfirmedByGroupNameInTitle() {
+        // Живые пробы 12.12.2026: пустая группа опубликованной недели — заголовок с именем
+        // группы и заглушка «Нет данных» вместо таблицы; неопубликованная неделя — тот же
+        // блок, но имя группы в заголовке пустое.
+        val emptyConfirmed = PublicScheduleParser.parseWeekResult(
+            """
+            <html><body>
+              <h3>Расписание группы 25РОЭа-о-21</h3>
+              <div class="schedule-component-period-title">07.12.2026 - 13.12.2026</div>
+              Нет данных
+            </body></html>
+            """.trimIndent()
+        )
+        assertEquals(PublicScheduleParser.WeekParseResult.EmptyConfirmed, emptyConfirmed)
+
+        val noTable = PublicScheduleParser.parseWeekResult(
+            """
+            <html><body>
+              <h3>Расписание группы </h3>
+              <div class="schedule-component-period-title">01.11.2027 - 07.11.2027</div>
+              Нет данных
+            </body></html>
+            """.trimIndent()
+        )
+        assertEquals(PublicScheduleParser.WeekParseResult.NoTable, noTable)
+    }
+
+    @Test
     fun parsesPublishedPeriodValues() {
         val html = """
             <select name="ScheduleFilterPeriod">

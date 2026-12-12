@@ -32,18 +32,30 @@ object PublicScheduleParser {
     private val PERIOD_VALUE = Regex("""value='(\d{2}\.\d{2}\.\d{4}_\d{2}\.\d{2}\.\d{4})'""")
 
     /**
-     * Тристейт ответа недельного расписания: компонент либо рендерит таблицу
-     * (пары могут быть пустыми — группа подтверждено пуста), либо не рендерит
-     * ничего (период не опубликован / данных нет) — это не «пустая неделя»,
-     * и помечать группу скачанной по такому ответу нельзя.
+     * Тристейт ответа недельного расписания. Живые пробы (12.12.2026): у группы без пар
+     * на опубликованной неделе таблицы нет вообще — компонент рендерит заголовок
+     * «Расписание группы <имя>» + период + заглушку «Нет данных»; у неопубликованной
+     * недели тот же блок, но имя группы в заголовке пустое. По этому признаку
+     * «подтверждённо пустая группа» отделяется от «период не опубликован» — путать
+     * их нельзя: первое помечается скачанным, второе — нет.
      */
     sealed interface WeekParseResult {
         data class Table(val lessons: List<PublicLesson>) : WeekParseResult
+
+        /** Таблицы нет, но группа в заголовке разрешилась: неделя опубликована, пар у группы нет. */
+        data object EmptyConfirmed : WeekParseResult
+
+        /** Таблицы нет и группа не разрешилась: период не опубликован / данных нет. */
         data object NoTable : WeekParseResult
     }
 
-    fun parseWeekResult(html: String): WeekParseResult =
-        parseWeek(html)?.let { WeekParseResult.Table(it) } ?: WeekParseResult.NoTable
+    private val GROUP_TITLE = Regex("""<h3>\s*Расписание группы\s*([^<]*)</h3>""")
+
+    fun parseWeekResult(html: String): WeekParseResult {
+        parseWeek(html)?.let { return WeekParseResult.Table(it) }
+        val groupName = GROUP_TITLE.find(html)?.groupValues?.get(1)?.trim()
+        return if (!groupName.isNullOrEmpty()) WeekParseResult.EmptyConfirmed else WeekParseResult.NoTable
+    }
 
     /**
      * Список опубликованных периодов из `<select>` той же страницы: значения вида

@@ -68,13 +68,14 @@ class TeacherWeekIndexTest {
     }
 
     @Test
-    fun orderGroupsPrioritizesOwnFacultyThenTeacherFaculties() {
+    fun orderGroupsPrioritizesTeacherFacultiesWhenOwnFacultyHasNoHitYet() {
         fun grp(name: String, faculty: String) =
             PublicGroupInfo(name = name, compoundKey = name, facultyUid = faculty, facultyName = faculty)
         val groups = listOf(
             grp("Б1", "fac-b"), grp("А2", "fac-a"), grp("В1", "fac-c"), grp("А1", "fac-a")
         )
-        // Teacher already seen in fac-c lessons of a previous partial sweep.
+        // Teacher already confirmed in fac-c (any day), no hits on own fac-a yet:
+        // his faculty goes before the own-faculty remainder.
         val cached = mapOf(
             "В1" to listOf(
                 PublicLesson(dayIndex = 0, time = "08:30 - 10:00", subject = "S", room = "1", teacher = "Иванов Иван Иванович")
@@ -86,8 +87,55 @@ class TeacherWeekIndexTest {
             teacherQuery = "Иванов И.И.",
             lessonsByCompound = cached
         )
-        // Own faculty (fac-a) first, then teacher's faculty (fac-c), then the rest.
+        assertEquals(listOf("В1", "А1", "А2", "Б1"), ordered.map { it.compoundKey })
+    }
+
+    @Test
+    fun orderGroupsKeepsOwnFacultyFirstWhenOwnFacultyAlreadyHasHit() {
+        fun grp(name: String, faculty: String) =
+            PublicGroupInfo(name = name, compoundKey = name, facultyUid = faculty, facultyName = faculty)
+        val groups = listOf(
+            grp("Б1", "fac-b"), grp("А2", "fac-a"), grp("В1", "fac-c"), grp("А1", "fac-a")
+        )
+        val lesson = PublicLesson(
+            dayIndex = 0, time = "08:30 - 10:00", subject = "S", room = "1", teacher = "Иванов Иван Иванович"
+        )
+        val cached = mapOf("А2" to listOf(lesson), "В1" to listOf(lesson))
+        val ordered = TeacherScheduleRepository.orderGroups(
+            groups = groups,
+            ownGroupName = "А1",
+            teacherQuery = "Иванов И.И.",
+            lessonsByCompound = cached
+        )
         assertEquals(listOf("А1", "А2", "В1", "Б1"), ordered.map { it.compoundKey })
+    }
+
+    @Test
+    fun deprioritizedGroupLosesPriorityOnlyWithinItsTier() {
+        fun grp(name: String, faculty: String) =
+            PublicGroupInfo(name = name, compoundKey = name, facultyUid = faculty, facultyName = faculty)
+        val groups = listOf(grp("А1", "fac-a"), grp("В1", "fac-c"), grp("В2", "fac-c"))
+        val mark = ru.nya.nyeios.data.model.TeacherHistoryIndex.Tier0Mark(
+            lastSeenWeek = "07.12.2026", exact = true
+        )
+        val ordered = TeacherScheduleRepository.orderGroups(
+            groups = groups,
+            ownGroupName = "А1",
+            teacherQuery = "Иванов И.И.",
+            lessonsByCompound = emptyMap(),
+            historyMarks = mapOf("В1" to mark, "В2" to mark),
+            deprioritized = setOf("В1")
+        )
+        // В1 транзиентно упал: внутри исторического яруса ушёл за В2, но не в хвост очереди.
+        assertEquals(listOf("В2", "В1", "А1"), ordered.map { it.compoundKey })
+    }
+
+    @Test
+    fun noTableAbortTriggersAcrossFacultiesOrSingleFacultyStreak() {
+        assertFalse(TeacherScheduleRepository.shouldAbortNoTable(streak = 4, distinctFaculties = 5))
+        assertTrue(TeacherScheduleRepository.shouldAbortNoTable(streak = 5, distinctFaculties = 3))
+        assertFalse(TeacherScheduleRepository.shouldAbortNoTable(streak = 5, distinctFaculties = 1))
+        assertTrue(TeacherScheduleRepository.shouldAbortNoTable(streak = 8, distinctFaculties = 1))
     }
 
     @Test

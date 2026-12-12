@@ -37,6 +37,16 @@ class TeacherSearchDomainTest {
     }
 
     @Test
+    fun canonicalKeyStripsDepartmentHeadVariants() {
+        val expected = "иванов|ии"
+        assertEquals(expected, TeacherNameCanonicalizer.key("зав. каф. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("зав.каф. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("ст. преп. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("ст.преп. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("заведующий кафедры Иванов И.И."))
+    }
+
+    @Test
     fun canonicalKeyStripsDegreesBeforeSplittingAndNormalizesYo() {
         // "к.ф.н.," must NOT become a separate teacher after split by comma.
         assertEquals(
