@@ -157,11 +157,6 @@ import ru.nya.nyeios.ui.update.AnnouncementViewModel
 import ru.nya.nyeios.ui.update.UpdateBanner
 import ru.nya.nyeios.ui.update.UpdateViewModel
 import ru.nya.nyeios.data.model.UpdateUiState
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -435,15 +430,25 @@ class MainActivity : ComponentActivity() {
                                     else -> "NyEIOS"
                                 }
                                 val nycTitle = typewriterText(rawNycTitle, order = 0.05f)
-                                val nycBase = remember(lastSyncTime) { formatSyncTime(lastSyncTime) }
+                                val showSeconds = UiPreferencesManager.showSecondsInSync
+                                val nycBase = remember(lastSyncTime, showSeconds) {
+                                    formatSyncTime(lastSyncTime, showSeconds)
+                                }
+                                val nycSyncLabel = stringResource(
+                                    if (syncState == ru.nya.nyeios.ui.common.SyncState.STALE) {
+                                        R.string.sync_last_update_stale_label
+                                    } else {
+                                        R.string.sync_last_update_label
+                                    }
+                                )
                                 val nycPostsCount = if (currentTab == 1) {
                                     (feedUiState as? ru.nya.nyeios.data.model.FeedUiState.Success)?.posts?.size ?: 0
                                 } else 0
                                 val nycPostsSuffix = if (nycPostsCount > 0) {
                                     " | " + stringResource(R.string.nyc_posts_count_fmt, nycPostsCount)
                                 } else ""
-                                val nycFresh = remember(nycBase, nycPostsSuffix) {
-                                    if (nycBase.isEmpty()) "" else nycBase + nycPostsSuffix
+                                val nycFresh = remember(nycBase, nycPostsSuffix, nycSyncLabel) {
+                                    if (nycBase.isEmpty()) "" else "$nycSyncLabel $nycBase$nycPostsSuffix"
                                 }
                                 val nycFreshColor = when (syncState) {
                                     ru.nya.nyeios.ui.common.SyncState.FRESH -> ru.nya.nyeios.ui.theme.NierGreen
@@ -622,7 +627,10 @@ class MainActivity : ComponentActivity() {
                                                 }
 
                                                 if (lastSyncTime > 0L) {
-                                                    val syncText = remember(lastSyncTime) { formatSyncTime(lastSyncTime) }
+                                                    val showSeconds = UiPreferencesManager.showSecondsInSync
+                                                    val syncText = remember(lastSyncTime, showSeconds) {
+                                                        formatSyncTime(lastSyncTime, showSeconds)
+                                                    }
                                                     if (syncText.isNotEmpty()) {
                                                         Row(
                                                             verticalAlignment = Alignment.CenterVertically,
@@ -651,6 +659,13 @@ class MainActivity : ComponentActivity() {
                                                                     if (currentTab == 1) {
                                                                         (feedUiState as? ru.nya.nyeios.data.model.FeedUiState.Success)?.posts?.size ?: 0
                                                                     } else 0
+                                                                val syncLabel = stringResource(
+                                                                    if (syncState == ru.nya.nyeios.ui.common.SyncState.STALE) {
+                                                                        R.string.sync_last_update_stale_label
+                                                                    } else {
+                                                                        R.string.sync_last_update_label
+                                                                    }
+                                                                )
                                                                 val postsSuffix = if (postsCount > 0) {
                                                                     " | " + stringResource(R.string.nyc_posts_count_fmt, postsCount)
                                                                 } else ""
@@ -660,7 +675,7 @@ class MainActivity : ComponentActivity() {
                                                                             append("▲ ")
                                                                         }
                                                                         withStyle(SpanStyle(color = ru.nya.nyeios.ui.theme.NierDim)) {
-                                                                            append(syncText)
+                                                                            append("$syncLabel $syncText")
                                                                             append(postsSuffix)
                                                                         }
                                                                     },
@@ -1330,27 +1345,5 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun formatSyncTime(timestamp: Long): String {
-    if (timestamp <= 0L) return ""
-    return try {
-        val syncDate = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
-        val today = LocalDate.now()
-        val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-        val timeStr = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).format(timeFmt)
-
-        when {
-            syncDate == today -> timeStr
-            syncDate == today.minusDays(1) -> if (Locale.getDefault().language.equals("en", ignoreCase = true)) {
-                "yesterday $timeStr"
-            } else {
-                "вчера $timeStr"
-            }
-            else -> {
-                val dateFmt = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.getDefault())
-                Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).format(dateFmt)
-            }
-        }
-    } catch (e: Exception) {
-        ""
-    }
-}
+private fun formatSyncTime(timestamp: Long, showSeconds: Boolean): String =
+    ru.nya.nyeios.ui.common.SyncStatusUtils.formatSyncTime(timestamp, showSeconds)

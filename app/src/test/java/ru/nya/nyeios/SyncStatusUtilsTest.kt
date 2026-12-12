@@ -4,6 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import ru.nya.nyeios.ui.common.SyncState
 import ru.nya.nyeios.ui.common.SyncStatusUtils
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
 
 class SyncStatusUtilsTest {
 
@@ -39,5 +43,62 @@ class SyncStatusUtilsTest {
         // 0 / never synced
         assertEquals(SyncState.STALE, SyncStatusUtils.getSyncState(0L, now))
         assertEquals(SyncState.STALE, SyncStatusUtils.getSyncState(-1L, now))
+    }
+
+    private fun timestamp(dateTime: LocalDateTime): Long =
+        dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test
+    fun testFormatSyncTimeTodayWithAndWithoutSeconds() {
+        val today = LocalDate.of(2026, 12, 12)
+        val ts = timestamp(LocalDateTime.of(2026, 12, 12, 11, 2, 3))
+
+        assertEquals(
+            "11:02",
+            SyncStatusUtils.formatSyncTime(ts, showSeconds = false, today = today, locale = Locale("ru"))
+        )
+        assertEquals(
+            "11:02:03",
+            SyncStatusUtils.formatSyncTime(ts, showSeconds = true, today = today, locale = Locale("ru"))
+        )
+    }
+
+    @Test
+    fun testFormatSyncTimeYesterdayWithAndWithoutSeconds() {
+        val today = LocalDate.of(2026, 12, 12)
+        val ts = timestamp(LocalDateTime.of(2026, 12, 11, 23, 59, 58))
+
+        assertEquals(
+            "вчера 23:59",
+            SyncStatusUtils.formatSyncTime(ts, showSeconds = false, today = today, locale = Locale("ru"))
+        )
+        assertEquals(
+            "yesterday 23:59:58",
+            SyncStatusUtils.formatSyncTime(ts, showSeconds = true, today = today, locale = Locale.ENGLISH)
+        )
+    }
+
+    @Test
+    fun testFormatSyncTimeOlderDateWithAndWithoutSeconds() {
+        val today = LocalDate.of(2026, 12, 12)
+        val ts = timestamp(LocalDateTime.of(2026, 9, 28, 11, 2, 3))
+
+        assertEquals(
+            "28.09 11:02",
+            SyncStatusUtils.formatSyncTime(ts, showSeconds = false, today = today, locale = Locale("ru"))
+        )
+        assertEquals(
+            "28.09 11:02:03",
+            SyncStatusUtils.formatSyncTime(ts, showSeconds = true, today = today, locale = Locale("ru"))
+        )
+    }
+
+    @Test
+    fun testFormatSyncTimeNeverSyncedIsEmpty() {
+        val today = LocalDate.of(2026, 12, 12)
+        assertEquals(
+            "",
+            SyncStatusUtils.formatSyncTime(0L, showSeconds = true, today = today, locale = Locale("ru"))
+        )
     }
 }

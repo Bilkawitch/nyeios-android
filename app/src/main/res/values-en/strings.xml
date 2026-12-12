@@ -510,6 +510,8 @@
     <string name="nyc_posts_count_fmt">%1$d POSTS</string>
     <string name="sync_feed_in_progress_toast">Live Feed synchronization is in progress. Timetable and grades are served from cache.</string>
     <string name="sync_feed_short">Feed sync...</string>
+    <string name="sync_last_update_label">Last update:</string>
+    <string name="sync_last_update_stale_label">Please update! Last update:</string>
     <string name="cd_downloads">Downloads</string>
     <string name="cd_profile">Profile</string>
 
