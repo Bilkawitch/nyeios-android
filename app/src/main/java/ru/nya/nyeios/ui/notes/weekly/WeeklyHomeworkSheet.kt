@@ -114,6 +114,7 @@ import ru.nya.nyeios.ui.onboarding.OnboardingTargetId
 import ru.nya.nyeios.ui.onboarding.onboardingTarget
 import ru.nya.nyeios.ui.theme.RajdhaniFamily
 import ru.nya.nyeios.ui.theme.ShareTechMonoFamily
+import ru.nya.nyeios.ui.theme.UiPreferencesManager
 import ru.nya.nyeios.ui.theme.isNycModern
 import ru.nya.nyeios.ui.theme.selectionAccent
 
@@ -167,9 +168,14 @@ fun WeeklyHomeworkHost(
         if (!open) onOpenChange(false)
         settleJob = scope.launch {
             val target = if (open) 1f else 0f
-            val durationMs = (220f * kotlin.math.abs(target - progress.value))
-                .toInt()
-                .coerceIn(60, 260)
+            // «Анимации переходов» выключены — шторка дотягивается мгновенно, без tween.
+            val durationMs = if (UiPreferencesManager.animationsEnabled) {
+                (220f * kotlin.math.abs(target - progress.value))
+                    .toInt()
+                    .coerceIn(60, 260)
+            } else {
+                0
+            }
             progress.animateTo(target, tween(durationMs))
             if (open) {
                 onOpenChange(true)

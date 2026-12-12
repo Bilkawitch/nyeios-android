@@ -585,7 +585,7 @@ fun FeedScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(ru.nya.nyeios.ui.theme.NierSurface)
-                                        .border(UiPreferencesManager.borderWidth, ru.nya.nyeios.ui.theme.NierBorder)
+                                        .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(ru.nya.nyeios.ui.theme.NierBorder))
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)

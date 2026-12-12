@@ -42,7 +42,7 @@ fun Modifier.nycCard(
             ),
             shape
         )
-        .border(1.dp, edge, shape)
+        .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(edge), shape)
 }
 
 /** Raised small control: gradient surf-hi -> surf-lo (logo, icon buttons, arrows). */
@@ -61,7 +61,7 @@ fun Modifier.nycRaised(
             ),
             shape
         )
-        .border(1.dp, edge, shape)
+        .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(edge), shape)
 }
 
 /** Inset well: dark gradient ink-lo -> #0E1622 with sunken top edge. */
@@ -79,7 +79,12 @@ fun Modifier.nycWell(
             ),
             shape
         )
-        .border(1.dp, Color.Black.copy(alpha = 0.25f), shape)
+        // У wells кромка — тень: в усиленном контрасте она темнеет (альфа выше), а не светлеет.
+        .border(
+            UiPreferencesManager.borderWidth,
+            Color.Black.copy(alpha = if (UiPreferencesManager.thickBorders) 0.5f else 0.25f),
+            shape
+        )
 }
 
 /** Cyan glow ring for active/selected accents. */

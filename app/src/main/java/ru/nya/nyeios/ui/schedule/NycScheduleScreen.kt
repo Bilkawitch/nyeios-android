@@ -1063,7 +1063,7 @@ private fun NycLessonCard(
                     text = startTime,
                     fontFamily = NycMonoFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = (15 + fontDelta).sp,
                     color = nycText,
                     modifier = Modifier.padding(top = 2.dp)
                 )
@@ -1072,7 +1072,7 @@ private fun NycLessonCard(
                         text = endTime,
                         fontFamily = NycMonoFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 10.sp,
+                        fontSize = (10 + fontDelta).sp,
                         color = nycFaint,
                         modifier = Modifier.padding(top = 2.dp)
                     )
@@ -1180,7 +1180,7 @@ private fun NycLessonCard(
                         text = lesson.teacher.ifEmpty { stringResource(R.string.lesson_no_teacher) },
                         fontFamily = NycSansFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 10.sp,
+                        fontSize = (10 + fontDelta).sp,
                         color = nycMuted,
                         maxLines = 1,
                         modifier = Modifier.weight(1f, fill = false)

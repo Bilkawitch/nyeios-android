@@ -18,6 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -66,6 +69,46 @@ object UiPreferencesManager {
 
     val borderWidth: Dp
         get() = if (thickBorders) 2.dp else 1.dp
+
+    /**
+     * Цвет рамки вместе с [borderWidth]: при «Усиленный контраст рамок» рамка
+     * уходит от фона темы — в светлых темах темнеет, в тёмных светлеет
+     * (а полупрозрачные кромки NyC ещё и уплотняются по альфе), иначе на
+     * тёмном фоне она бы просто растворилась.
+     */
+    fun borderColor(color: Color): Color = emphasizedBorderColor(
+        color = color,
+        emphasized = thickBorders,
+        darkTheme = ThemeManager.currentTheme == NierThemeMode.NIGHT ||
+            ThemeManager.currentTheme == NierThemeMode.BLACK ||
+            ThemeManager.currentTheme == NierThemeMode.NYC_MODERN
+    )
+
+    fun emphasizedBorderColor(color: Color, emphasized: Boolean, darkTheme: Boolean): Color {
+        if (!emphasized) return color
+        // Работаем в 8-битных sRGB-каналах: float-компоненты Color — линейное пространство.
+        val argb = color.toArgb()
+        val a = (argb ushr 24) and 0xFF
+        val r = (argb ushr 16) and 0xFF
+        val g = (argb ushr 8) and 0xFF
+        val b = argb and 0xFF
+        val nr: Int
+        val ng: Int
+        val nb: Int
+        val na: Int
+        if (darkTheme) {
+            nr = r + ((255 - r) * 0.30f).roundToInt()
+            ng = g + ((255 - g) * 0.30f).roundToInt()
+            nb = b + ((255 - b) * 0.30f).roundToInt()
+            na = (a * 1.6f).roundToInt().coerceAtMost(255)
+        } else {
+            nr = (r * 0.55f).roundToInt()
+            ng = (g * 0.55f).roundToInt()
+            nb = (b * 0.55f).roundToInt()
+            na = a
+        }
+        return Color(red = nr / 255f, green = ng / 255f, blue = nb / 255f, alpha = na / 255f)
+    }
 
     val scheduleFontDeltaSp: Int
         get() = if (largeScheduleFont) 2 else 0

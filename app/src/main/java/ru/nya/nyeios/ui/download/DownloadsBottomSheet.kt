@@ -232,7 +232,7 @@ fun DownloadsBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(NierPanelAlt)
-                    .border(UiPreferencesManager.borderWidth, NierBorderLight)
+                    .border(UiPreferencesManager.borderWidth, UiPreferencesManager.borderColor(NierBorderLight))
                     .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
