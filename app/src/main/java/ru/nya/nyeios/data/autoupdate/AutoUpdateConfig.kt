@@ -6,13 +6,15 @@ enum class AutoUpdateNetwork { WIFI_ONLY, MOBILE_ONLY, ANY }
 /**
  * Пользовательские настройки автообновления.
  *
- * Значения по умолчанию безопасны: функция выключена и ничего не делает до явного включения.
+ * По умолчанию функция включена: период 6 часов, уведомления включены.
+ * Явно сохранённые пользователем значения (см. `AutoUpdateSettingsStore`)
+ * эти дефолты перекрывают.
  */
 data class AutoUpdateConfig(
-    val enabled: Boolean = false,
-    val intervalHours: Int = 3,
+    val enabled: Boolean = true,
+    val intervalHours: Int = 6,
     val network: AutoUpdateNetwork = AutoUpdateNetwork.ANY,
-    val notificationsEnabled: Boolean = false
+    val notificationsEnabled: Boolean = true
 ) {
     companion object {
         /** Единственные допустимые интервалы периодической работы (в часах). */

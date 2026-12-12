@@ -18,9 +18,34 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.5.0",
+                releaseDate = "13.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("АВТООБНОВЛЕНИЕ", "AUTO-UPDATE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Я забыл целый worktree 3 версии назад. Я вернул: фоновая проверка обновлений приложения раз в час с уведомлением, автообновление данных теперь включено по умолчанию (раз в 6 часов), а уже найденное обновление не теряется, если проверка временно недоступна.",
+                                "I forgot a whole worktree from three versions ago. I brought it back: hourly background app-update checks with a notification, data auto-update now on by default (every 6 hours), and an already-found update is no longer lost when a check is temporarily unavailable."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("УВЕДОМЛЕНИЯ", "NOTIFICATIONS"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Если уведомления выключены, после входа под расписанием появляется плашка с кнопкой перехода в системные настройки уведомлений.",
+                                "If notifications are off, a banner appears under the schedule after login with a button to open the system notification settings."
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.4.8",
                 releaseDate = "12.12.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),

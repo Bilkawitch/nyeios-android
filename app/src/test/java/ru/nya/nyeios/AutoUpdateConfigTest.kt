@@ -15,12 +15,12 @@ import ru.nya.nyeios.data.autoupdate.normalized
 class AutoUpdateConfigTest {
 
     @Test
-    fun defaultConfigIsSafe() {
+    fun defaultConfigIsEnabledWithSixHourIntervalAndNotifications() {
         val default = AutoUpdateConfig.DEFAULT
-        assertFalse(default.enabled)
-        assertEquals(3, default.intervalHours)
+        assertTrue(default.enabled)
+        assertEquals(6, default.intervalHours)
         assertEquals(AutoUpdateNetwork.ANY, default.network)
-        assertFalse(default.notificationsEnabled)
+        assertTrue(default.notificationsEnabled)
         assertEquals(AutoUpdateConfig(), default)
     }
 
