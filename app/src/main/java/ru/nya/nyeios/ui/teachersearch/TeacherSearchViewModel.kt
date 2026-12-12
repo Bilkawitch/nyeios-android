@@ -187,6 +187,10 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         launchRequest(forceRefresh = false)
     }
 
+    // Пауза не может сработать посреди добора поднятого чужого факультета:
+    // priorityDoneGroups считается только по fetched ∩ (ярус 0 + свой факультет),
+    // поэтому пока свой факультет не проверен целиком, счётчик ниже порога —
+    // к моменту паузы текст предупреждения честно описывает уже проверенное.
     private fun checkOwnFacultyPause() {
         val current = _state.value
         if (

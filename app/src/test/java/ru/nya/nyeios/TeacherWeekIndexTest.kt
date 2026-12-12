@@ -136,6 +136,30 @@ class TeacherWeekIndexTest {
         assertTrue(TeacherScheduleRepository.shouldAbortNoTable(streak = 5, distinctFaculties = 3))
         assertFalse(TeacherScheduleRepository.shouldAbortNoTable(streak = 5, distinctFaculties = 1))
         assertTrue(TeacherScheduleRepository.shouldAbortNoTable(streak = 8, distinctFaculties = 1))
+        // Чередование двух факультетов: streak считается суммарно по ответам, не по факультету.
+        assertFalse(TeacherScheduleRepository.shouldAbortNoTable(streak = 7, distinctFaculties = 2))
+        assertTrue(TeacherScheduleRepository.shouldAbortNoTable(streak = 12, distinctFaculties = 2))
+    }
+
+    @Test
+    fun pickBatchSkipsRecentlyFailedGroupsWhenAlternativesExist() {
+        fun grp(id: String) = PublicGroupInfo(name = id, compoundKey = id)
+        val ordered = listOf(grp("a"), grp("b"), grp("c"))
+        // a упала в батче 5: в батче 6 её пропускаем, в батче 7 cooldown истёк.
+        assertEquals(
+            listOf("b", "c"),
+            TeacherScheduleRepository.pickBatch(ordered, 2, mapOf("a" to 5), batchIndex = 6).map { it.compoundKey }
+        )
+        assertEquals(
+            listOf("a", "b"),
+            TeacherScheduleRepository.pickBatch(ordered, 2, mapOf("a" to 5), batchIndex = 7).map { it.compoundKey }
+        )
+        // Альтернатив нет — группа берётся в батч сразу, иначе очередь встаёт.
+        assertEquals(
+            listOf("a"),
+            TeacherScheduleRepository.pickBatch(listOf(grp("a")), 2, mapOf("a" to 5), batchIndex = 6)
+                .map { it.compoundKey }
+        )
     }
 
     @Test

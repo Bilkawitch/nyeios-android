@@ -276,6 +276,8 @@ class TeacherScheduleRepository private constructor(private val context: Context
             var noTableStreak = 0
             val noTableFaculties = mutableSetOf<String>()
             val retriedGroups = mutableSetOf<String>()
+            val lastTransientBatch = mutableMapOf<String, Int>()
+            var batchIndex = 0
             while (queue.isNotEmpty()) {
                 if (currentWeekKey != weekKey) return
                 if (System.currentTimeMillis() - sweepStartedAt > SWEEP_TIMEOUT_MS) {
@@ -299,7 +301,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                     val waitMs = nextStartMs - System.currentTimeMillis()
                     if (waitMs > 0) delay(waitMs)
                 }
-                val batch = queue.take(DEFAULT_CONCURRENCY)
+                val batch = pickBatch(queue, DEFAULT_CONCURRENCY, lastTransientBatch, batchIndex)
                 queue.removeAll(batch.toSet())
                 val batchStartMs = System.currentTimeMillis()
                 requestCount += batch.size
@@ -341,6 +343,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                             is FetchResult.TransientFailure -> {
                                 transientInBatch = true
                                 retriedGroups += compound
+                                lastTransientBatch[compound] = batchIndex
                                 val ra = result.retryAfterMs
                                 if (ra != null) {
                                     retryAfterMs = maxOf(retryAfterMs ?: 0L, ra)
@@ -362,6 +365,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                     index = current
                 }
                 nextStartMs = batchStartMs + intervalMs.toLong()
+                batchIndex++
                 if (transientInBatch) {
                     intervalMs = nextIntervalMs(intervalMs.toLong(), transientFailure = true).toDouble()
                     consecutiveTransientBatches =
@@ -869,6 +873,32 @@ class TeacherScheduleRepository private constructor(private val context: Context
         fun shouldAbortNoTable(streak: Int, distinctFaculties: Int): Boolean =
             streak >= NO_TABLE_ABORT_SINGLE_FACULTY_COUNT ||
                 (streak >= NO_TABLE_ABORT_COUNT && distinctFaculties >= 3)
+
+        /** Сколько батчей группа после транзиентного сбоя пропускается, если есть другие кандидаты. */
+        const val TRANSIENT_COOLDOWN_BATCHES = 2
+
+        /**
+         * Выбор батча из упорядоченной очереди: транзиентно упавшие меньше
+         * [TRANSIENT_COOLDOWN_BATCHES] батчей назад пропускаются при наличии альтернатив
+         * (иначе единственная оставшаяся группа яруса 0 бьётся в ретрай на каждом батче
+         * и быстро исчерпывает лимит троттл-абборта на коротком лаге сервера).
+         */
+        fun pickBatch(
+            ordered: List<PublicGroupInfo>,
+            batchSize: Int,
+            lastTransientBatch: Map<String, Int>,
+            batchIndex: Int
+        ): List<PublicGroupInfo> {
+            val ready = ordered.filter { group ->
+                val last = lastTransientBatch[group.compoundKey]
+                last == null || batchIndex - last >= TRANSIENT_COOLDOWN_BATCHES
+            }
+            val picked = ready.take(batchSize).toMutableList()
+            if (picked.size < batchSize) {
+                picked += ordered.filter { it !in picked }.take(batchSize - picked.size)
+            }
+            return picked
+        }
 
         fun isFresh(savedAt: Long, now: Long, ttlMs: Long): Boolean =
             savedAt > 0 && now - savedAt < ttlMs
