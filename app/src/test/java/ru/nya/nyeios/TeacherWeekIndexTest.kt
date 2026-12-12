@@ -1,5 +1,6 @@
 package ru.nya.nyeios
 
+import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -227,6 +228,47 @@ class TeacherWeekIndexTest {
                 fullCheck = false, warningAcknowledged = false, sweepRunning = true
             )
         )
+    }
+
+    @Test
+    fun priorityGroupIdsUnitesTier0AndOwnFaculty() {
+        fun grp(name: String, faculty: String) =
+            PublicGroupInfo(name = name, compoundKey = name, facultyUid = faculty, facultyName = faculty)
+        val groups = listOf(grp("А1", "fac-a"), grp("А2", "fac-a"), grp("В1", "fac-c"))
+        assertEquals(
+            setOf("А1", "А2", "В1"),
+            TeacherScheduleRepository.priorityGroupIds(groups, "А1", setOf("В1", "ZZ"))
+        )
+        assertEquals(
+            setOf("В1"),
+            TeacherScheduleRepository.priorityGroupIds(groups, null, setOf("В1"))
+        )
+        assertTrue(TeacherScheduleRepository.shouldPauseBeforeBatch(true, false, true))
+        assertFalse(TeacherScheduleRepository.shouldPauseBeforeBatch(true, true, true))
+        assertFalse(TeacherScheduleRepository.shouldPauseBeforeBatch(true, false, false))
+        assertFalse(TeacherScheduleRepository.shouldPauseBeforeBatch(false, false, true))
+    }
+
+    @Test
+    fun hasTeacherLessonOnDayMatchesCanonicalQuery() {
+        val lessons = mapOf(
+            "g1" to listOf(
+                PublicLesson(dayIndex = 1, time = "08:30 - 10:00", subject = "S", room = "1", teacher = "Иванов И.И.")
+            )
+        )
+        assertTrue(TeacherScheduleRepository.hasTeacherLessonOnDay(lessons, "Иванов Иван Иванович", 1))
+        assertFalse(TeacherScheduleRepository.hasTeacherLessonOnDay(lessons, "Иванов И.И.", 0))
+        assertFalse(TeacherScheduleRepository.hasTeacherLessonOnDay(lessons, "Петров П.П.", 1))
+        assertFalse(TeacherScheduleRepository.hasTeacherLessonOnDay(lessons, "", 1))
+    }
+
+    @Test
+    fun periodProvenDefaultsFalseInOldJsonAndRoundTrips() {
+        val gson = Gson()
+        val oldJson = """{"version":2,"weekKey":"w","groups":[],"fetchedGroupIds":[],"failedGroupIds":[],"lessonsByCompound":{}}"""
+        assertFalse(gson.fromJson(oldJson, TeacherWeekIndex::class.java).periodProven)
+        val proven = TeacherWeekIndex(weekKey = "w", periodProven = true)
+        assertTrue(gson.fromJson(gson.toJson(proven), TeacherWeekIndex::class.java).periodProven)
     }
 
     @Test

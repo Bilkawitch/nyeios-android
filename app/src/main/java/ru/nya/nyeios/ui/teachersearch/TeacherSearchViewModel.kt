@@ -128,7 +128,12 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         }
         viewModelScope.launch {
             teacherRepository.sweepState.collect { sweep ->
-                _state.update { it.copy(sweep = sweep) }
+                _state.update {
+                    it.copy(
+                        sweep = sweep,
+                        ownFacultyExhausted = it.ownFacultyExhausted || sweep.pausedByPriority
+                    )
+                }
                 checkOwnFacultyPause()
             }
         }
@@ -228,7 +233,10 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
                 ownGroupName = ownWeek?.group ?: ownGroupName,
                 ownLessons = ownWeek?.let { toPublicLessons(it) },
                 teacherQuery = current.query,
-                forceRefresh = forceRefresh
+                forceRefresh = forceRefresh,
+                // Пауза у репозитория активна, пока пользователь её не подтвердил и не идёт полный прогон.
+                pauseAfterPriority = !current.fullCheck && !current.warningAcknowledged,
+                selectedDayIndex = current.date.dayOfWeek.value - 1
             )
             // maybeStopEarly/checkOwnFacultyPause сработают после публикации
             // свежего пересчёта в recomputeAsync — по устаревшим results решать нельзя.
@@ -404,19 +412,13 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         }
         val ownCompound = ownGroup?.compoundKey
         // Приоритетные ярусы активного запроса: исторический ярус 0 + свой факультет.
-        val allGroupIds = index?.groups.orEmpty().map { it.compoundKey }.toSet()
-        val ownFacultyGroupIds = if (ownGroup == null) {
-            emptySet()
-        } else {
-            index?.groups.orEmpty()
-                .filter { it.facultyUid == ownGroup.facultyUid }
-                .map { it.compoundKey }
-                .toSet()
-        }
+        // Та же формула, что и синхронная пауза в цикле свипа (priorityGroupIds).
         val tier0Ids = TeacherHistoryIndex.marksForQuery(
             teacherRepository.groupHistory.value, snapshot.query
-        ).keys.intersect(allGroupIds)
-        val priorityIds = tier0Ids + ownFacultyGroupIds
+        ).keys
+        val priorityIds = TeacherScheduleRepository.priorityGroupIds(
+            index?.groups.orEmpty(), ownGroupName, tier0Ids
+        )
         val fetchedIds = index?.fetchedGroupIds.orEmpty()
         val priorityTotal = priorityIds.size
         val priorityDoneGroups = fetchedIds.count { it in priorityIds }

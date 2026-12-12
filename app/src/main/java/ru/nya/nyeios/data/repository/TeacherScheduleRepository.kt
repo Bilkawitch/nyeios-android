@@ -49,6 +49,8 @@ data class TeacherSweepState(
     val totalGroups: Int = 0,
     val failedGroups: Int = 0,
     val isComplete: Boolean = false,
+    /** Свип остановлен перед батчем по границе приоритетных ярусов (см. цикл свипа). */
+    val pausedByPriority: Boolean = false,
     val error: String? = null
 )
 
@@ -95,6 +97,14 @@ class TeacherScheduleRepository private constructor(private val context: Context
     @Volatile
     private var currentOwnGroupName: String? = null
 
+    // Пауза по приоритетным ярусам проверяется синхронно в цикле свипа до диспатча батча:
+    // актуальные значения приходят с каждым requestWeek (явный поиск/продолжить/полный прогон).
+    @Volatile
+    private var currentPauseAfterPriority: Boolean = false
+
+    @Volatile
+    private var currentSelectedDayIndex: Int? = null
+
     private var currentJob: Job? = null
 
     private val httpClient: OkHttpClient by lazy { buildStatelessClient() }
@@ -105,12 +115,16 @@ class TeacherScheduleRepository private constructor(private val context: Context
         ownGroupName: String? = null,
         ownLessons: List<PublicLesson>? = null,
         teacherQuery: String? = null,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        pauseAfterPriority: Boolean = false,
+        selectedDayIndex: Int? = null
     ) {
         val weekKey = "${weekStart}_$weekEnd"
         if (weekStart.isBlank() || weekEnd.isBlank()) return
         if (teacherQuery != null) currentTeacherQuery = teacherQuery
         if (ownGroupName != null) currentOwnGroupName = ownGroupName
+        currentPauseAfterPriority = pauseAfterPriority
+        currentSelectedDayIndex = selectedDayIndex
         val alreadyRunning = currentJob?.isActive == true && currentWeekKey == weekKey
         if (currentWeekKey != weekKey) {
             currentJob?.cancel()
@@ -259,11 +273,15 @@ class TeacherScheduleRepository private constructor(private val context: Context
             failedGroups = index.failedGroupIds.size
         )
         var sweepError: String? = null
+        var sweepPaused = false
         val sweepStartedAt = System.currentTimeMillis()
         // Период доказан опубликованным, если в индексе уже есть пары (прошлый частичный
-        // свип) или в этом свипе встретилась таблица/разрешённая группа. Без этого признака
-        // NoTable трактуется как «период не опубликован», с ним — как «мёртвая» группа.
-        var periodProven = index.lessonsByCompound.orEmpty().values.any { it.isNotEmpty() }
+        // свип), если флаг сохранён в файле недели (полностью пустая каникулярная неделя
+        // пар не оставляет) или если в этом свипе встретилась таблица/разрешённая группа.
+        // Без этого признака NoTable трактуется как «период не опубликован», с ним — как
+        // «мёртвая» группа.
+        var periodProven = index.periodProven ||
+            index.lessonsByCompound.orEmpty().values.any { it.isNotEmpty() }
         NetworkLogger.logInfo(
             "TEACHER-SWEEP",
             "Старт свипа недели $weekKey: групп всего ${groups.size}, в очереди ${queue.size}"
@@ -292,6 +310,25 @@ class TeacherScheduleRepository private constructor(private val context: Context
                     TeacherGroupHistory(byTeacher = historyWorking),
                     currentTeacherQuery.orEmpty()
                 )
+                // Пауза по приоритетным ярусам — синхронно до диспатча батча: если ярусы
+                // уже были закрыты на старте, свип останавливается без единого запроса
+                // вместо того чтобы сжечь пару батчей хвоста до асинхронной проверки во VM.
+                if (currentPauseAfterPriority) {
+                    val queryNow = currentTeacherQuery
+                    val dayIndexNow = currentSelectedDayIndex
+                    if (queryNow != null && dayIndexNow != null) {
+                        val priorityIds = priorityGroupIds(groups, currentOwnGroupName, marksNow.keys)
+                        val priorityCompleteNow =
+                            priorityIds.isNotEmpty() && index.fetchedGroupIds.orEmpty().containsAll(priorityIds)
+                        val foundOnDay = hasTeacherLessonOnDay(
+                            index.lessonsByCompound.orEmpty(), queryNow, dayIndexNow
+                        )
+                        if (shouldPauseBeforeBatch(priorityCompleteNow, foundOnDay, pauseEnabled = true)) {
+                            sweepPaused = true
+                            break
+                        }
+                    }
+                }
                 queue = orderGroups(
                     groups = queue,
                     ownGroupName = currentOwnGroupName,
@@ -390,6 +427,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                     current = current.copy(
                         fetchedGroupIds = fetched,
                         failedGroupIds = failed,
+                        periodProven = current.periodProven || periodProven,
                         lessonsByCompound = lessons
                     )
                     index = current
@@ -451,6 +489,7 @@ class TeacherScheduleRepository private constructor(private val context: Context
                         doneGroups = index.fetchedGroupIds.size, totalGroups = groups.size,
                         failedGroups = index.failedGroupIds.size,
                         isComplete = isComplete(index),
+                        pausedByPriority = sweepPaused,
                         error = sweepError
                     )
                 }
@@ -939,6 +978,52 @@ class TeacherScheduleRepository private constructor(private val context: Context
             }
             return picked
         }
+
+        /** Группы приоритетных ярусов активного запроса: исторический ярус 0 + факультет своей группы. */
+        fun priorityGroupIds(
+            groups: List<PublicGroupInfo>,
+            ownGroupName: String?,
+            tier0Ids: Set<String>
+        ): Set<String> {
+            fun canonical(value: String): String =
+                value.trim().lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+            val ownFacultyUid = ownGroupName
+                ?.let { name -> groups.firstOrNull { canonical(it.name) == canonical(name) } }
+                ?.facultyUid
+            val ownIds = if (ownFacultyUid == null) {
+                emptySet()
+            } else {
+                groups.filter { it.facultyUid == ownFacultyUid }.map { it.compoundKey }.toSet()
+            }
+            return tier0Ids.intersect(groups.map { it.compoundKey }.toSet()) + ownIds
+        }
+
+        fun hasTeacherLessonOnDay(
+            lessonsByCompound: Map<String, List<PublicLesson>>,
+            teacherQuery: String,
+            dayIndex: Int
+        ): Boolean {
+            val queryKeys = TeacherNameCanonicalizer.keys(teacherQuery)
+            if (queryKeys.isEmpty()) return false
+            return lessonsByCompound.values.any { lessons ->
+                lessons.any { lesson ->
+                    lesson.dayIndex == dayIndex &&
+                        TeacherNameCanonicalizer.matchesCanonicalKeys(
+                            TeacherNameCanonicalizer.keys(lesson.teacherOrEmpty),
+                            queryKeys
+                        )
+                }
+            }
+        }
+
+        /** Пауза перед батчем: приоритетные ярусы закрыты, а пар на выбранный день всё равно нет. */
+        fun shouldPauseBeforeBatch(
+            priorityComplete: Boolean,
+            foundForSelectedDate: Boolean,
+            pauseEnabled: Boolean
+        ): Boolean =
+            pauseEnabled && priorityComplete && !foundForSelectedDate
 
         fun isFresh(savedAt: Long, now: Long, ttlMs: Long): Boolean =
             savedAt > 0 && now - savedAt < ttlMs

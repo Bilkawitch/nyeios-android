@@ -124,6 +124,13 @@ data class TeacherWeekIndex(
     val groups: List<PublicGroupInfo> = emptyList(),
     val fetchedGroupIds: Set<String> = emptySet(),
     val failedGroupIds: Set<String> = emptySet(),
+    /**
+     * Период доказанно опубликован: в свипе встретилась таблица или разрешённая группа.
+     * Персистится, чтобы возобновление полностью пустой (каникулярной) недели не теряло
+     * это знание только из-за отсутствия пар в индексе. В старом JSON поля нет — Gson
+     * даст false для примитива, старые индексы докажут период заново по наличию пар.
+     */
+    val periodProven: Boolean = false,
     val lessonsByCompound: Map<String, List<PublicLesson>> = emptyMap()
 )
 
