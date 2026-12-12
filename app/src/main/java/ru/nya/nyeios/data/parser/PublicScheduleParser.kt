@@ -29,6 +29,43 @@ object PublicScheduleParser {
         "ПН" to 0, "ВТ" to 1, "СР" to 2, "ЧТ" to 3, "ПТ" to 4, "СБ" to 5, "ВС" to 6
     )
 
+    private val PERIOD_VALUE = Regex("""value='(\d{2}\.\d{2}\.\d{4}_\d{2}\.\d{2}\.\d{4})'""")
+
+    /**
+     * Тристейт ответа недельного расписания. Живые пробы (12.12.2026): у группы без пар
+     * на опубликованной неделе таблицы нет вообще — компонент рендерит заголовок
+     * «Расписание группы <имя>» + период + заглушку «Нет данных»; у неопубликованной
+     * недели тот же блок, но имя группы в заголовке пустое. По этому признаку
+     * «подтверждённо пустая группа» отделяется от «период не опубликован» — путать
+     * их нельзя: первое помечается скачанным, второе — нет.
+     */
+    sealed interface WeekParseResult {
+        data class Table(val lessons: List<PublicLesson>) : WeekParseResult
+
+        /** Таблицы нет, но группа в заголовке разрешилась: неделя опубликована, пар у группы нет. */
+        data object EmptyConfirmed : WeekParseResult
+
+        /** Таблицы нет и группа не разрешилась: период не опубликован / данных нет. */
+        data object NoTable : WeekParseResult
+    }
+
+    private val GROUP_TITLE = Regex("""<h3>\s*Расписание группы\s*([^<]*)</h3>""")
+
+    fun parseWeekResult(html: String): WeekParseResult {
+        parseWeek(html)?.let { return WeekParseResult.Table(it) }
+        val groupName = GROUP_TITLE.find(html)?.groupValues?.get(1)?.trim()
+        return if (!groupName.isNullOrEmpty()) WeekParseResult.EmptyConfirmed else WeekParseResult.NoTable
+    }
+
+    /**
+     * Список опубликованных периодов из `<select>` той же страницы: значения вида
+     * `07.12.2026_13.12.2026`. Это календарная сетка на год вперёд, а не признак
+     * наличия данных конкретной недели — использовать только как подсказку для
+     * дат за горизонтом списка; основной страж неопубликованной недели — [NoTable].
+     */
+    fun parsePeriods(html: String): List<String> =
+        PERIOD_VALUE.findAll(html).map { it.groupValues[1] }.distinct().toList()
+
     fun parseGroups(html: String): List<PublicGroupInfo> {
         val payload = AR_ELEMENTS.find(html)?.groupValues?.get(1) ?: return emptyList()
         return GROUP_ENTRY.findAll(payload).map { match ->

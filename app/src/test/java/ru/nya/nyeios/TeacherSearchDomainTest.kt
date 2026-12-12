@@ -10,6 +10,8 @@ import ru.nya.nyeios.data.model.PublicLesson
 import ru.nya.nyeios.data.model.TeacherDayStatusResolver
 import ru.nya.nyeios.data.model.TeacherLessonOccurrence
 import ru.nya.nyeios.data.model.TeacherNameCanonicalizer
+import ru.nya.nyeios.data.model.TeacherGroupHistory
+import ru.nya.nyeios.data.model.TeacherHistoryIndex
 import ru.nya.nyeios.data.model.TeacherHistoryEntry
 import ru.nya.nyeios.data.model.TeacherOccurrenceIndex
 import ru.nya.nyeios.data.model.TeacherEarlyStopPolicy
@@ -32,6 +34,16 @@ class TeacherSearchDomainTest {
         assertEquals(expected, TeacherNameCanonicalizer.key("И.И. Иванов"))
         assertEquals(expected, TeacherNameCanonicalizer.key("доц. Иванов И.И."))
         assertEquals(expected, TeacherNameCanonicalizer.key("Иванов ИИ"))
+    }
+
+    @Test
+    fun canonicalKeyStripsDepartmentHeadVariants() {
+        val expected = "иванов|ии"
+        assertEquals(expected, TeacherNameCanonicalizer.key("зав. каф. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("зав.каф. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("ст. преп. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("ст.преп. Иванов И.И."))
+        assertEquals(expected, TeacherNameCanonicalizer.key("заведующий кафедры Иванов И.И."))
     }
 
     @Test
@@ -267,10 +279,93 @@ class TeacherSearchDomainTest {
 
     @Test
     fun earlyStopOnlyWhenFoundInNormalModeWhileRunning() {
-        assertTrue(TeacherEarlyStopPolicy.shouldStop(foundForSelectedDate = true, fullCheck = false, sweepRunning = true))
-        assertFalse(TeacherEarlyStopPolicy.shouldStop(foundForSelectedDate = true, fullCheck = true, sweepRunning = true))
-        assertFalse(TeacherEarlyStopPolicy.shouldStop(foundForSelectedDate = false, fullCheck = false, sweepRunning = true))
-        assertFalse(TeacherEarlyStopPolicy.shouldStop(foundForSelectedDate = true, fullCheck = false, sweepRunning = false))
+        assertTrue(
+            TeacherEarlyStopPolicy.shouldStop(
+                foundForSelectedDate = true, priorityComplete = true, fullCheck = false, sweepRunning = true
+            )
+        )
+        // Сначала добираются все исторические группы — по первому хиту не останавливаемся.
+        assertFalse(
+            TeacherEarlyStopPolicy.shouldStop(
+                foundForSelectedDate = true, priorityComplete = false, fullCheck = false, sweepRunning = true
+            )
+        )
+        assertFalse(
+            TeacherEarlyStopPolicy.shouldStop(
+                foundForSelectedDate = true, priorityComplete = true, fullCheck = true, sweepRunning = true
+            )
+        )
+        assertFalse(
+            TeacherEarlyStopPolicy.shouldStop(
+                foundForSelectedDate = false, priorityComplete = true, fullCheck = false, sweepRunning = true
+            )
+        )
+        assertFalse(
+            TeacherEarlyStopPolicy.shouldStop(
+                foundForSelectedDate = true, priorityComplete = true, fullCheck = false, sweepRunning = false
+            )
+        )
+    }
+
+    // ---------- TeacherHistoryIndex ----------
+
+    private fun historyOf(vararg records: Triple<String, String, String>): TeacherGroupHistory {
+        val working = mutableMapOf<String, MutableMap<String, ru.nya.nyeios.data.model.TeacherGroupMark>>()
+        for ((week, compound, teacherKey) in records) {
+            TeacherHistoryIndex.record(working, week, compound, listOf(teacherKey))
+        }
+        return TeacherGroupHistory(byTeacher = working)
+    }
+
+    @Test
+    fun historyMarksExactInitialsAndSurnameOnly() {
+        val history = historyOf(
+            Triple("30.11.2026", "g1", "иванов|ии"),
+            Triple("30.11.2026", "g2", "иванов|пп"),
+            Triple("30.11.2026", "g3", "петров|пп")
+        )
+        val exact = TeacherHistoryIndex.marksForQuery(history, "Иванов И.И.")
+        assertEquals(setOf("g1"), exact.keys)
+        assertTrue(exact.getValue("g1").exact)
+
+        val surnameOnly = TeacherHistoryIndex.marksForQuery(history, "Иванов")
+        assertEquals(setOf("g1", "g2"), surnameOnly.keys)
+        assertFalse(surnameOnly.values.any { it.exact })
+    }
+
+    @Test
+    fun historySurnameOnlyCapKeepsMostRecentGroups() {
+        val records = (1..10).map { i ->
+            Triple("%02d.11.2026".format(i), "g$i", "иванов|ии")
+        }.toTypedArray()
+        val marks = TeacherHistoryIndex.marksForQuery(historyOf(*records), "Иванов")
+        assertEquals(TeacherHistoryIndex.SURNAME_ONLY_TIER0_CAP, marks.size)
+        assertTrue(marks.containsKey("g10"))
+        assertFalse(marks.containsKey("g1"))
+        assertFalse(marks.containsKey("g2"))
+    }
+
+    @Test
+    fun historyRecordCountsWeeksAndPruneDropsOldSemester() {
+        val history = historyOf(
+            Triple("07.12.2026", "g1", "иванов|ии"),
+            Triple("07.12.2026", "g1", "иванов|ии"),
+            Triple("14.12.2026", "g1", "иванов|ии"),
+            Triple("01.09.2026", "g2", "иванов|ии")
+        )
+        val mark = history.byTeacher.getValue("иванов|ии").getValue("g1")
+        assertEquals("14.12.2026", mark.lastSeenWeek)
+        assertEquals(2, mark.seenWeeks)
+
+        val pruned = TeacherHistoryIndex.prune(history, "14.09.2026")
+        assertEquals(setOf("g1"), pruned.byTeacher.getValue("иванов|ии").keys)
+    }
+
+    @Test
+    fun tier0CompleteRequiresAllHistoricalGroupsFetched() {
+        assertTrue(TeacherHistoryIndex.tier0Complete(setOf("a", "b"), setOf("a", "b", "c")))
+        assertFalse(TeacherHistoryIndex.tier0Complete(setOf("a", "b"), setOf("a")))
+        assertTrue(TeacherHistoryIndex.tier0Complete(emptySet(), emptySet()))
     }
 
     @Test

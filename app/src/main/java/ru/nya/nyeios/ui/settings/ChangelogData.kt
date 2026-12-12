@@ -18,9 +18,38 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.4.8",
+                releaseDate = "12.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Продолжаем полировать Поиск преподавателя. Теперь быстрее и аккуратнее.",
+                                "Continuing to polish Teacher Search. Now faster and gentler."
+                            ),
+                            AppLocale.pick(
+                                "При первом открытии поиска преподавателя теперь показывается предупреждение: функция читает большой объём данных с сайта вуза, поэтому возможны ограничения и баны по IP и учётной записи — использование на свой страх и риск.",
+                                "Teacher Search now shows a warning on first open: the feature reads a large amount of data from the university site, so rate limits and IP/account bans are possible — use at your own risk."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("АВТООБНОВЛЕНИЕ", "AUTO-UPDATE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Перенастроил поломанную в прошлых версиях систему авто-обновления с сайта. Теперь работает.",
+                                "Retuned the site auto-update system that was broken in previous versions. It works now."
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.4.7",
                 releaseDate = "11.12.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("ПРОИЗВОДИТЕЛЬНОСТЬ", "PERFORMANCE"),

@@ -110,4 +110,64 @@ class PublicScheduleParserTest {
         assertNull(PublicScheduleParser.parseWeek("<html><body>Форма без расписания</body></html>"))
         assertEquals(emptyList<Any>(), PublicScheduleParser.parseGroups("<html><body>нет данных</body></html>"))
     }
+
+    @Test
+    fun weekParseResultDistinguishesTableEmptyAndNoTable() {
+        val withLessons = PublicScheduleParser.parseWeekResult(weekHtml)
+        assertTrue(withLessons is PublicScheduleParser.WeekParseResult.Table)
+        assertEquals(3, (withLessons as PublicScheduleParser.WeekParseResult.Table).lessons.size)
+
+        val emptyTable = PublicScheduleParser.parseWeekResult(
+            """<html><body><table class="table schedule-component"><tbody></tbody></table></body></html>"""
+        )
+        assertTrue(emptyTable is PublicScheduleParser.WeekParseResult.Table)
+        assertEquals(0, (emptyTable as PublicScheduleParser.WeekParseResult.Table).lessons.size)
+
+        val noTable = PublicScheduleParser.parseWeekResult("<html><body>Форма без расписания</body></html>")
+        assertEquals(PublicScheduleParser.WeekParseResult.NoTable, noTable)
+    }
+
+    @Test
+    fun weekParseResultDistinguishesEmptyConfirmedByGroupNameInTitle() {
+        // Живые пробы 12.12.2026: пустая группа опубликованной недели — заголовок с именем
+        // группы и заглушка «Нет данных» вместо таблицы; неопубликованная неделя — тот же
+        // блок, но имя группы в заголовке пустое.
+        val emptyConfirmed = PublicScheduleParser.parseWeekResult(
+            """
+            <html><body>
+              <h3>Расписание группы 25РОЭа-о-21</h3>
+              <div class="schedule-component-period-title">07.12.2026 - 13.12.2026</div>
+              Нет данных
+            </body></html>
+            """.trimIndent()
+        )
+        assertEquals(PublicScheduleParser.WeekParseResult.EmptyConfirmed, emptyConfirmed)
+
+        val noTable = PublicScheduleParser.parseWeekResult(
+            """
+            <html><body>
+              <h3>Расписание группы </h3>
+              <div class="schedule-component-period-title">01.11.2027 - 07.11.2027</div>
+              Нет данных
+            </body></html>
+            """.trimIndent()
+        )
+        assertEquals(PublicScheduleParser.WeekParseResult.NoTable, noTable)
+    }
+
+    @Test
+    fun parsesPublishedPeriodValues() {
+        val html = """
+            <select name="ScheduleFilterPeriod">
+              <option value="">Выберите</option>
+              <option value='07.12.2026_13.12.2026'>07.12.2026 - 13.12.2026</option>
+              <option value='14.12.2026_20.12.2026'>14.12.2026 - 20.12.2026</option>
+            </select>
+        """.trimIndent()
+        assertEquals(
+            listOf("07.12.2026_13.12.2026", "14.12.2026_20.12.2026"),
+            PublicScheduleParser.parsePeriods(html)
+        )
+        assertEquals(emptyList<String>(), PublicScheduleParser.parsePeriods("<html></html>"))
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import android.content.Context
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.stringResource
@@ -59,6 +62,7 @@ import ru.nya.nyeios.data.model.TeacherLessonOccurrence
 import ru.nya.nyeios.ui.common.localizedStairsName
 import ru.nya.nyeios.ui.floormap.SingleFloorInteractiveView
 import ru.nya.nyeios.ui.notes.reminder.ReminderDialogTheme
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -81,6 +85,23 @@ fun TeacherSearchScreen(
     val focusManager = LocalFocusManager.current
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showFullWarning by rememberSaveable { mutableStateOf(false) }
+    // Первое открытие поиска с установки: предупреждение о нагрузке на сайт вуза.
+    // Флаг в prefs ставится только по явному «Продолжить» после 10-секундного отсчёта;
+    // «Уйти»/back/outside-tap ведут обратно на предыдущий экран, плашка всплывёт снова.
+    val context = LocalContext.current
+    var showFirstWarning by rememberSaveable {
+        mutableStateOf(!teacherSearchWarningAcknowledged(context))
+    }
+    var continueCountdown by remember { mutableIntStateOf(FIRST_WARNING_COUNTDOWN_SECONDS) }
+    LaunchedEffect(showFirstWarning) {
+        if (showFirstWarning) {
+            continueCountdown = FIRST_WARNING_COUNTDOWN_SECONDS
+            while (continueCountdown > 0) {
+                delay(1_000)
+                continueCountdown--
+            }
+        }
+    }
     val dateFormatter = remember {
         DateTimeFormatter.ofPattern("dd.MM.yyyy, EEE", Locale.getDefault())
     }
@@ -240,10 +261,13 @@ fun TeacherSearchScreen(
                 }
             }
 
-            if (state.stoppedEarly && !state.sweep.isRunning) {
+            if (state.results.isNotEmpty() && !state.sweep.isComplete && !state.sweep.isRunning &&
+                state.sweep.totalGroups > 0
+            ) {
+                // Результат по неполной проверке: пары у непроверенных групп могли не попасть в список.
                 Text(
                     text = stringResource(
-                        R.string.teacher_search_stopped_early_fmt,
+                        R.string.teacher_search_partial_fmt,
                         state.sweep.doneGroups,
                         state.sweep.totalGroups
                     ),
@@ -281,9 +305,15 @@ fun TeacherSearchScreen(
                 }
             }
 
-            if (state.sweep.error != null) {
+            val sweepErrorText = when (state.sweep.error) {
+                "period_unpublished" -> stringResource(R.string.teacher_search_error_period)
+                "throttled" -> stringResource(R.string.teacher_search_error_throttled)
+                null -> null
+                else -> stringResource(R.string.teacher_search_error_network)
+            }
+            if (sweepErrorText != null) {
                 Text(
-                    text = stringResource(R.string.teacher_search_error_network),
+                    text = sweepErrorText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -310,6 +340,36 @@ fun TeacherSearchScreen(
                 )
             }
         }
+    }
+
+    if (showFirstWarning) {
+        AlertDialog(
+            onDismissRequest = { onBack() },
+            title = { Text(stringResource(R.string.teacher_search_title)) },
+            text = { Text(stringResource(R.string.teacher_search_warning_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        markTeacherSearchWarningAcknowledged(context)
+                        showFirstWarning = false
+                    },
+                    enabled = continueCountdown <= 0
+                ) {
+                    Text(
+                        if (continueCountdown > 0) {
+                            stringResource(R.string.teacher_search_warning_continue_countdown, continueCountdown)
+                        } else {
+                            stringResource(R.string.teacher_search_warning_continue)
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onBack() }) {
+                    Text(stringResource(R.string.teacher_search_warning_leave))
+                }
+            }
+        )
     }
 
     if (showFullWarning) {
@@ -369,6 +429,19 @@ fun TeacherSearchScreen(
             }
         }
     }
+}
+
+private const val FIRST_WARNING_COUNTDOWN_SECONDS = 10
+private const val FIRST_WARNING_PREFS = "teacher_search_warning"
+private const val FIRST_WARNING_KEY = "acknowledged"
+
+private fun teacherSearchWarningAcknowledged(context: Context): Boolean =
+    context.getSharedPreferences(FIRST_WARNING_PREFS, Context.MODE_PRIVATE)
+        .getBoolean(FIRST_WARNING_KEY, false)
+
+private fun markTeacherSearchWarningAcknowledged(context: Context) {
+    context.getSharedPreferences(FIRST_WARNING_PREFS, Context.MODE_PRIVATE)
+        .edit().putBoolean(FIRST_WARNING_KEY, true).apply()
 }
 
 @Composable

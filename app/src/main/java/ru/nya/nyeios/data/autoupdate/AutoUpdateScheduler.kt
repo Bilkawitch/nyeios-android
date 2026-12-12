@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import ru.nya.nyeios.data.net.NetworkLogger
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,6 +23,7 @@ object AutoUpdateScheduler {
 
     const val UNIQUE_WORK_NAME = "nyeios_auto_update"
     private const val WORK_TAG = "nyeios_auto_update"
+    private const val TAG = "AUTOUPDATE"
 
     /**
      * enabled -> (пере)поставить периодическую работу, иначе — отменить её.
@@ -60,9 +62,14 @@ object AutoUpdateScheduler {
                 ExistingPeriodicWorkPolicy.UPDATE,
                 request
             )
-        } catch (_: Exception) {
+            NetworkLogger.logInfo(
+                TAG,
+                "Периодическая работа поставлена: интервал ${normalized.intervalHours}ч, сеть ${normalized.network}"
+            )
+        } catch (e: Exception) {
             // Планировщик может быть недоступен (например, WorkManager отключён в тестах/на
-            // устройстве с ограничениями) — настройки всё равно сохранены.
+            // устройстве с ограничениями) — настройки всё равно сохранены, но сбой виден в логах.
+            NetworkLogger.logError(TAG, "Не удалось поставить периодическую работу", e)
         }
         }
     }
@@ -72,10 +79,24 @@ object AutoUpdateScheduler {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
-            } catch (_: Exception) {
-                // ignore
+            } catch (e: Exception) {
+                NetworkLogger.logError(TAG, "Не удалось отменить периодическую работу", e)
             }
         }
+    }
+
+    /**
+     * Сверка на старте процесса (из `NyEiosApp.onCreate`): привести фактическое состояние
+     * WorkManager к сохранённым настройкам. Нужна, потому что работу могут отменить извне
+     * (force-stop, OEM-киллер, замена пакета), а `sync` сам по себе вызывается только при
+     * правке настроек в UI — потерянная работа без этой сверки не восстановилась бы никогда.
+     * `UPDATE` на существующей работе сохраняет расписание, поэтому вызов не сдвигает
+     * следующее обновление; инициализация WorkManager заодно переподписывает в JobScheduler
+     * работы из БД после обновления приложения.
+     */
+    fun reconcileOnStartup(context: Context) {
+        val config = AutoUpdateSettingsStore.getInstance(context).config.value
+        sync(context, config)
     }
 
     /** Псевдоним [sync] по контракту: перепланировать следующее обновление. */
