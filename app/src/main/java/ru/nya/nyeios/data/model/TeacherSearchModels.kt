@@ -2,6 +2,7 @@ package ru.nya.nyeios.data.model
 
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -204,29 +205,165 @@ object TeacherDayStatusResolver {
 
 /**
  * Обычный поиск останавливается, как только на выбранный день найдены пары
- * преподавателя: полный проход по всем группам обычно не нужен и бьёт
- * в антифлуд сервера. Полная проверка недели — отдельный явный режим.
+ * преподавателя И полностью добран приоритетный ярус (группы из истории, см.
+ * [TeacherHistoryIndex]): преподаватель обычно ведёт несколько пар в день у разных
+ * групп, и стоп по первому хиту показал бы неполную картину. Полная проверка
+ * недели — отдельный явный режим.
  */
 object TeacherEarlyStopPolicy {
-    fun shouldStop(foundForSelectedDate: Boolean, fullCheck: Boolean, sweepRunning: Boolean): Boolean =
-        foundForSelectedDate && !fullCheck && sweepRunning
+    fun shouldStop(
+        foundForSelectedDate: Boolean,
+        priorityComplete: Boolean,
+        fullCheck: Boolean,
+        sweepRunning: Boolean
+    ): Boolean =
+        foundForSelectedDate && priorityComplete && !fullCheck && sweepRunning
 
     /**
-     * Пауза после своего факультета: группы идут в порядке «свой факультет →
-     * факультеты преподавателя → остальные» (см. TeacherScheduleRepository.orderGroups),
-     * и дойдя до границы своего факультета без единого совпадения на выбранный
-     * день, свип останавливается под предупреждение пользователя.
+     * Пауза после приоритетных ярусов (исторические группы + свой факультет, см.
+     * TeacherScheduleRepository.orderGroups): счётчики считаются по ярусам
+     * *активного* запроса, а не по глобальному числу проверенных групп — смена
+     * преподавателя посреди свипа не должна мгновенно триггерить паузу.
      */
-    fun shouldPauseAfterOwnFaculty(
-        doneGroups: Int,
-        ownFacultyTotal: Int,
+    fun shouldPauseAfterPriorityTiers(
+        priorityDoneGroups: Int,
+        priorityTotal: Int,
         foundForSelectedDate: Boolean,
         fullCheck: Boolean,
         warningAcknowledged: Boolean,
         sweepRunning: Boolean
     ): Boolean =
         sweepRunning && !fullCheck && !warningAcknowledged &&
-            ownFacultyTotal > 0 && doneGroups >= ownFacultyTotal && !foundForSelectedDate
+            priorityTotal > 0 && priorityDoneGroups >= priorityTotal && !foundForSelectedDate
+}
+
+/** Отметка в персистентной истории преподавателя: неделя последней встречи и счётчик недель. */
+data class TeacherGroupMark(
+    val lastSeenWeek: String = "",
+    val seenWeeks: Int = 0
+)
+
+/**
+ * Компактная персистентная история «преподаватель → группы, где он встречался»:
+ * маленький JSON вместо перечитывания всех недельных индексов на старте свипа,
+ * переживает ротацию файлов недель. Ключи — канонические ([TeacherNameCanonicalizer]).
+ */
+data class TeacherGroupHistory(
+    val version: Int = 1,
+    val byTeacher: Map<String, Map<String, TeacherGroupMark>> = emptyMap()
+)
+
+object TeacherHistoryIndex {
+
+    /** Сколько групп максимум попадает в приоритетный ярус при запросе без инициалов. */
+    const val SURNAME_ONLY_TIER0_CAP = 8
+
+    /** Глубина истории: отметки старше этого окна режутся (смена семестра/набора). */
+    const val HISTORY_WINDOW_WEEKS = 26L
+
+    private val WEEK_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)
+
+    fun weekDate(value: String?): LocalDate? =
+        runCatching { value?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it, WEEK_FORMATTER) } }.getOrNull()
+
+    fun formatWeek(date: LocalDate): String = date.format(WEEK_FORMATTER)
+
+    private fun isLaterWeek(a: String, b: String): Boolean {
+        val da = weekDate(a)
+        val db = weekDate(b)
+        return if (da != null && db != null) da > db else a > b
+    }
+
+    /**
+     * Записать факт встречи преподавателей [teacherKeys] с группой [compoundKey] в неделю
+     * [weekStart]. Одна отметка на ключ/группу/неделю: повторная запись той же недели
+     * не раздувает счётчик.
+     */
+    fun record(
+        byTeacher: MutableMap<String, MutableMap<String, TeacherGroupMark>>,
+        weekStart: String,
+        compoundKey: String,
+        teacherKeys: Collection<String>
+    ) {
+        if (compoundKey.isBlank() || teacherKeys.isEmpty()) return
+        for (key in teacherKeys) {
+            val groups = byTeacher.getOrPut(key) { mutableMapOf() }
+            val prev = groups[compoundKey]
+            if (prev == null) {
+                groups[compoundKey] = TeacherGroupMark(lastSeenWeek = weekStart, seenWeeks = 1)
+            } else if (isLaterWeek(weekStart, prev.lastSeenWeek)) {
+                groups[compoundKey] = prev.copy(lastSeenWeek = weekStart, seenWeeks = prev.seenWeeks + 1)
+            }
+        }
+    }
+
+    data class Tier0Mark(val lastSeenWeek: String = "", val exact: Boolean = false)
+
+    /**
+     * Группы приоритетного яруса для [query]: совпадение по фамилии, точное — если в
+     * запросе есть инициалы и они совпали. Точных совпадений может быть только по
+     * нескольким ключам запроса; неточные (тёзки по фамилии) ограничиваются самыми
+     * свежими [SURNAME_ONLY_TIER0_CAP] группами, чтобы запрос «Иванов» не заливал
+     * ярус десятками чужих групп.
+     */
+    fun marksForQuery(history: TeacherGroupHistory?, query: String): Map<String, Tier0Mark> {
+        if (history == null || query.isBlank()) return emptyMap()
+        val queryKeys = TeacherNameCanonicalizer.keys(query)
+        if (queryKeys.isEmpty()) return emptyMap()
+
+        val merged = mutableMapOf<String, Tier0Mark>()
+        for ((storedKey, groups) in history.byTeacher) {
+            val storedSurname = TeacherNameCanonicalizer.surnameOf(storedKey)
+            val storedInitials = TeacherNameCanonicalizer.initialsOf(storedKey)
+            var surnameMatch = false
+            var exact = false
+            for (q in queryKeys) {
+                if (TeacherNameCanonicalizer.surnameOf(q) != storedSurname) continue
+                val qi = TeacherNameCanonicalizer.initialsOf(q)
+                if (qi.isEmpty() || storedInitials.isEmpty() || qi == storedInitials) {
+                    surnameMatch = true
+                    if (qi.isNotEmpty() && qi == storedInitials) exact = true
+                }
+            }
+            if (!surnameMatch) continue
+            for ((compound, mark) in groups) {
+                val prev = merged[compound]
+                merged[compound] = if (prev == null) {
+                    Tier0Mark(lastSeenWeek = mark.lastSeenWeek, exact = exact)
+                } else {
+                    Tier0Mark(
+                        lastSeenWeek = if (isLaterWeek(mark.lastSeenWeek, prev.lastSeenWeek)) mark.lastSeenWeek else prev.lastSeenWeek,
+                        exact = prev.exact || exact
+                    )
+                }
+            }
+        }
+        val exactOnes = merged.filterValues { it.exact }
+        val surnameOnes = merged.filterValues { !it.exact }.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Tier0Mark>> {
+                    weekDate(it.value.lastSeenWeek)?.toEpochDay() ?: Long.MIN_VALUE
+                }.thenBy { it.key }
+            )
+            .take(SURNAME_ONLY_TIER0_CAP)
+            .associate { it.key to it.value }
+        return exactOnes + surnameOnes
+    }
+
+    fun tier0Complete(tier0Ids: Set<String>, fetchedGroupIds: Set<String>): Boolean =
+        fetchedGroupIds.containsAll(tier0Ids)
+
+    /** Отсечь отметки старше [cutoffWeekStart] (включительно границу оставляем). */
+    fun prune(history: TeacherGroupHistory, cutoffWeekStart: String): TeacherGroupHistory {
+        val cutoff = weekDate(cutoffWeekStart) ?: return history
+        val byTeacher = history.byTeacher.mapNotNull { (key, groups) ->
+            val kept = groups.filter { (_, mark) ->
+                weekDate(mark.lastSeenWeek)?.let { !it.isBefore(cutoff) } == true
+            }
+            kept.takeIf { it.isNotEmpty() }?.let { key to it }
+        }.toMap()
+        return history.copy(byTeacher = byTeacher)
+    }
 }
 
 /** Сырая запись истории для построения подсказок (преподаватель из кэша ЭИОС/снимков изменений). */

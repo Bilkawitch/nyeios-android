@@ -51,24 +51,18 @@ class TeacherWeekIndexTest {
     }
 
     @Test
-    fun concurrencyDegradesOnTransientFailuresOnly() {
-        assertEquals(2, TeacherScheduleRepository.nextConcurrency(3, transientFailure = true))
-        assertEquals(1, TeacherScheduleRepository.nextConcurrency(2, transientFailure = true))
-        assertEquals(1, TeacherScheduleRepository.nextConcurrency(1, transientFailure = true))
-        assertEquals(3, TeacherScheduleRepository.nextConcurrency(3, transientFailure = false))
-    }
-
-    @Test
-    fun transientBackoffGrowsAndCaps() {
+    fun pacingIntervalDoublesUnderThrottleAndDecaysAfterSuccess() {
         // Live gate: after ~27 rapid POSTs the public server ant-floods with
-        // instant 503s — the sweep must pause and retry, not mark everything failed.
-        assertEquals(0L, TeacherScheduleRepository.transientBackoffMs(0))
-        assertEquals(5_000L, TeacherScheduleRepository.transientBackoffMs(1))
-        assertEquals(10_000L, TeacherScheduleRepository.transientBackoffMs(2))
-        assertEquals(30_000L, TeacherScheduleRepository.transientBackoffMs(4))
-        assertEquals(30_000L, TeacherScheduleRepository.transientBackoffMs(10))
-        assertTrue(TeacherScheduleRepository.shouldRetry(attempt = 1))
-        assertFalse(TeacherScheduleRepository.shouldRetry(attempt = 3))
+        // instant 503s — the sweep paces request starts instead of degrading
+        // concurrency forever, and aborts after too many throttle batches.
+        assertEquals(1_200L, TeacherScheduleRepository.nextIntervalMs(600, transientFailure = true))
+        assertEquals(8_000L, TeacherScheduleRepository.nextIntervalMs(4_000, transientFailure = true))
+        assertEquals(8_000L, TeacherScheduleRepository.nextIntervalMs(8_000, transientFailure = true))
+        assertEquals(850L, TeacherScheduleRepository.nextIntervalMs(1_000, transientFailure = false))
+        assertEquals(600L, TeacherScheduleRepository.nextIntervalMs(600, transientFailure = false))
+        assertEquals(600L, TeacherScheduleRepository.nextIntervalMs(500, transientFailure = false))
+        assertTrue(TeacherScheduleRepository.shouldAbortThrottle(6))
+        assertFalse(TeacherScheduleRepository.shouldAbortThrottle(5))
         // Conservative default after the live gate.
         assertEquals(2, TeacherScheduleRepository.DEFAULT_CONCURRENCY)
     }
@@ -97,28 +91,67 @@ class TeacherWeekIndexTest {
     }
 
     @Test
-    fun pauseAfterOwnFacultyOnlyWhenNothingFoundAndNotAcknowledged() {
+    fun historicalGroupsComeBeforeOwnFacultyRemainder() {
+        fun grp(name: String, faculty: String) =
+            PublicGroupInfo(name = name, compoundKey = name, facultyUid = faculty, facultyName = faculty)
+        val groups = listOf(
+            grp("А1", "fac-a"), grp("А2", "fac-a"), grp("В1", "fac-c"), grp("Б1", "fac-b")
+        )
+        val marks = mapOf(
+            "В1" to ru.nya.nyeios.data.model.TeacherHistoryIndex.Tier0Mark(
+                lastSeenWeek = "07.12.2026", exact = true
+            )
+        )
+        val ordered = TeacherScheduleRepository.orderGroups(
+            groups = groups,
+            ownGroupName = "А1",
+            teacherQuery = "Иванов И.И.",
+            lessonsByCompound = emptyMap(),
+            historyMarks = marks
+        )
+        // Historical exact group first (even on another faculty), then own faculty, then rest.
+        assertEquals(listOf("В1", "А1", "А2", "Б1"), ordered.map { it.compoundKey })
+    }
+
+    @Test
+    fun fullTimeGroupsComeBeforeCorrespondenceInRestTier() {
+        val groups = listOf(
+            PublicGroupInfo(name = "А1", compoundKey = "a1", facultyUid = "fac-x", eduFormName = "Заочная"),
+            PublicGroupInfo(name = "Б1", compoundKey = "b1", facultyUid = "fac-x", eduFormName = "Очная"),
+            PublicGroupInfo(name = "В1", compoundKey = "v1", facultyUid = "fac-x", eduFormName = "Очно-заочная")
+        )
+        val ordered = TeacherScheduleRepository.orderGroups(
+            groups = groups,
+            ownGroupName = null,
+            teacherQuery = "Иванов",
+            lessonsByCompound = emptyMap()
+        )
+        assertEquals(listOf("b1", "v1", "a1"), ordered.map { it.compoundKey })
+    }
+
+    @Test
+    fun pauseAfterPriorityTiersOnlyWhenNothingFoundAndNotAcknowledged() {
         assertTrue(
-            TeacherEarlyStopPolicy.shouldPauseAfterOwnFaculty(
-                doneGroups = 22, ownFacultyTotal = 22, foundForSelectedDate = false,
+            TeacherEarlyStopPolicy.shouldPauseAfterPriorityTiers(
+                priorityDoneGroups = 22, priorityTotal = 22, foundForSelectedDate = false,
                 fullCheck = false, warningAcknowledged = false, sweepRunning = true
             )
         )
         assertFalse(
-            TeacherEarlyStopPolicy.shouldPauseAfterOwnFaculty(
-                doneGroups = 22, ownFacultyTotal = 22, foundForSelectedDate = true,
+            TeacherEarlyStopPolicy.shouldPauseAfterPriorityTiers(
+                priorityDoneGroups = 22, priorityTotal = 22, foundForSelectedDate = true,
                 fullCheck = false, warningAcknowledged = false, sweepRunning = true
             )
         )
         assertFalse(
-            TeacherEarlyStopPolicy.shouldPauseAfterOwnFaculty(
-                doneGroups = 22, ownFacultyTotal = 22, foundForSelectedDate = false,
+            TeacherEarlyStopPolicy.shouldPauseAfterPriorityTiers(
+                priorityDoneGroups = 22, priorityTotal = 22, foundForSelectedDate = false,
                 fullCheck = false, warningAcknowledged = true, sweepRunning = true
             )
         )
         assertFalse(
-            TeacherEarlyStopPolicy.shouldPauseAfterOwnFaculty(
-                doneGroups = 5, ownFacultyTotal = 22, foundForSelectedDate = false,
+            TeacherEarlyStopPolicy.shouldPauseAfterPriorityTiers(
+                priorityDoneGroups = 5, priorityTotal = 22, foundForSelectedDate = false,
                 fullCheck = false, warningAcknowledged = false, sweepRunning = true
             )
         )

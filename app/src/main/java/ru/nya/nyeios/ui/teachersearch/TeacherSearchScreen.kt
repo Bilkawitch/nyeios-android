@@ -240,10 +240,13 @@ fun TeacherSearchScreen(
                 }
             }
 
-            if (state.stoppedEarly && !state.sweep.isRunning) {
+            if (state.results.isNotEmpty() && !state.sweep.isComplete && !state.sweep.isRunning &&
+                state.sweep.totalGroups > 0
+            ) {
+                // Результат по неполной проверке: пары у непроверенных групп могли не попасть в список.
                 Text(
                     text = stringResource(
-                        R.string.teacher_search_stopped_early_fmt,
+                        R.string.teacher_search_partial_fmt,
                         state.sweep.doneGroups,
                         state.sweep.totalGroups
                     ),
@@ -281,9 +284,15 @@ fun TeacherSearchScreen(
                 }
             }
 
-            if (state.sweep.error != null) {
+            val sweepErrorText = when (state.sweep.error) {
+                "period_unpublished" -> stringResource(R.string.teacher_search_error_period)
+                "throttled" -> stringResource(R.string.teacher_search_error_throttled)
+                null -> null
+                else -> stringResource(R.string.teacher_search_error_network)
+            }
+            if (sweepErrorText != null) {
                 Text(
-                    text = stringResource(R.string.teacher_search_error_network),
+                    text = sweepErrorText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )

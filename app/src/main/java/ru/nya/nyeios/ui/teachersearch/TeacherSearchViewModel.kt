@@ -21,6 +21,7 @@ import ru.nya.nyeios.data.model.PublicLesson
 import ru.nya.nyeios.data.model.TeacherDayStatusResolver
 import ru.nya.nyeios.data.model.TeacherEarlyStopPolicy
 import ru.nya.nyeios.data.model.TeacherHistoryEntry
+import ru.nya.nyeios.data.model.TeacherHistoryIndex
 import ru.nya.nyeios.data.model.TeacherLessonOccurrence
 import ru.nya.nyeios.data.model.TeacherOccurrenceIndex
 import ru.nya.nyeios.data.model.TeacherSuggester
@@ -49,7 +50,11 @@ data class TeacherSearchUiState(
     val searched: Boolean = false,
     val fullCheck: Boolean = false,
     val stoppedEarly: Boolean = false,
-    val ownFacultyTotal: Int = 0,
+    /** Ярусы 0+1 активного запроса (история + свой факультет): всего и уже проверено. */
+    val priorityTotal: Int = 0,
+    val priorityDoneGroups: Int = 0,
+    /** Ярус 0 (точные исторические группы) добран полностью — условие ранней остановки. */
+    val priorityComplete: Boolean = true,
     val ownFacultyExhausted: Boolean = false,
     val warningAcknowledged: Boolean = false
 )
@@ -117,6 +122,11 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         viewModelScope.launch {
+            teacherRepository.groupHistory.collect {
+                recomputeAsync()
+            }
+        }
+        viewModelScope.launch {
             teacherRepository.sweepState.collect { sweep ->
                 _state.update { it.copy(sweep = sweep) }
                 checkOwnFacultyPause()
@@ -180,9 +190,9 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
     private fun checkOwnFacultyPause() {
         val current = _state.value
         if (
-            TeacherEarlyStopPolicy.shouldPauseAfterOwnFaculty(
-                doneGroups = current.sweep.doneGroups,
-                ownFacultyTotal = current.ownFacultyTotal,
+            TeacherEarlyStopPolicy.shouldPauseAfterPriorityTiers(
+                priorityDoneGroups = current.priorityDoneGroups,
+                priorityTotal = current.priorityTotal,
                 foundForSelectedDate = current.results.isNotEmpty(),
                 fullCheck = current.fullCheck,
                 warningAcknowledged = current.warningAcknowledged,
@@ -227,6 +237,7 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         if (
             TeacherEarlyStopPolicy.shouldStop(
                 foundForSelectedDate = current.results.isNotEmpty(),
+                priorityComplete = current.priorityComplete,
                 fullCheck = current.fullCheck,
                 sweepRunning = current.sweep.isRunning
             )
@@ -338,7 +349,9 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         val suggestions: List<TeacherSuggestion>,
         val results: List<TeacherLessonOccurrence>,
         val status: TeacherDayStatusResolver.Status?,
-        val ownFacultyTotal: Int
+        val priorityTotal: Int,
+        val priorityDoneGroups: Int,
+        val priorityComplete: Boolean
     )
 
     /**
@@ -364,7 +377,9 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
                         suggestions = derived.suggestions,
                         results = derived.results,
                         status = derived.status,
-                        ownFacultyTotal = derived.ownFacultyTotal
+                        priorityTotal = derived.priorityTotal,
+                        priorityDoneGroups = derived.priorityDoneGroups,
+                        priorityComplete = derived.priorityComplete
                     )
                 }
             }
@@ -384,11 +399,24 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
             canonicalGroupName(it.name) == canonicalGroupName(ownGroupName.orEmpty())
         }
         val ownCompound = ownGroup?.compoundKey
-        val ownFacultyTotal = if (ownGroup == null) {
-            0
+        // Приоритетные ярусы активного запроса: исторический ярус 0 + свой факультет.
+        val allGroupIds = index?.groups.orEmpty().map { it.compoundKey }.toSet()
+        val ownFacultyGroupIds = if (ownGroup == null) {
+            emptySet()
         } else {
-            index?.groups.orEmpty().count { it.facultyUid == ownGroup.facultyUid }
+            index?.groups.orEmpty()
+                .filter { it.facultyUid == ownGroup.facultyUid }
+                .map { it.compoundKey }
+                .toSet()
         }
+        val tier0Ids = TeacherHistoryIndex.marksForQuery(
+            teacherRepository.groupHistory.value, snapshot.query
+        ).keys.intersect(allGroupIds)
+        val priorityIds = tier0Ids + ownFacultyGroupIds
+        val fetchedIds = index?.fetchedGroupIds.orEmpty()
+        val priorityTotal = priorityIds.size
+        val priorityDoneGroups = fetchedIds.count { it in priorityIds }
+        val priorityComplete = TeacherHistoryIndex.tier0Complete(tier0Ids, fetchedIds)
         val results = if (index == null || snapshot.query.isBlank()) {
             emptyList()
         } else {
@@ -412,7 +440,7 @@ class TeacherSearchViewModel(application: Application) : AndroidViewModel(applic
         } else {
             TeacherSuggester.suggest(snapshot.query, allCandidates(index)).take(MAX_SUGGESTIONS)
         }
-        return DerivedState(suggestions, results, status, ownFacultyTotal)
+        return DerivedState(suggestions, results, status, priorityTotal, priorityDoneGroups, priorityComplete)
     }
 
     /**

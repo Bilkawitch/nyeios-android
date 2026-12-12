@@ -18,9 +18,38 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.4.8",
+                releaseDate = "12.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("ПОИСК ПРЕПОДАВАТЕЛЯ", "TEACHER SEARCH"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Поиск преподавателя стал заметно быстрее при повторных запросах: приложение запоминает, в каких группах преподаватель уже встречался, и в первую очередь проверяет именно их, а не перебирает весь университет. Результат частичной проверки теперь честно помечается («проверено N из 247 групп»).",
+                                "Teacher Search is much faster on repeat lookups: the app remembers which groups the teacher has taught before and checks those first instead of scanning the whole university. Partial results are now clearly marked (“checked N of 247 groups”)."
+                            ),
+                            AppLocale.pick(
+                                "Свип расписания стал бережнее к серверу вуза: адаптивный темп запросов вместо жёстких пауз, серия ответов без таблицы больше не выглядит как «пустая неделя», а при сильном троттлинге поиск останавливается с сохранением частичных результатов вместо зависания.",
+                                "The schedule sweep is gentler on the university server: adaptive request pacing instead of hard pauses, a run of table-less responses no longer masquerades as an “empty week”, and heavy throttling now stops the search with partial results saved instead of hanging."
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("АВТООБНОВЛЕНИЕ", "AUTO-UPDATE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Починил автообновление по расписанию: если периодическая работа была отменена системой или производителем телефона, приложение теперь само восстанавливает её при следующем запуске, а не ждёт, пока вы заново переключите настройку.",
+                                "Fixed scheduled auto-update: if the periodic work was cancelled by the system or the phone maker, the app now restores it on the next launch instead of waiting for you to toggle the setting again."
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.4.7",
                 releaseDate = "11.12.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("ПРОИЗВОДИТЕЛЬНОСТЬ", "PERFORMANCE"),

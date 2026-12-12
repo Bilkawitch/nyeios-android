@@ -29,6 +29,31 @@ object PublicScheduleParser {
         "ПН" to 0, "ВТ" to 1, "СР" to 2, "ЧТ" to 3, "ПТ" to 4, "СБ" to 5, "ВС" to 6
     )
 
+    private val PERIOD_VALUE = Regex("""value='(\d{2}\.\d{2}\.\d{4}_\d{2}\.\d{2}\.\d{4})'""")
+
+    /**
+     * Тристейт ответа недельного расписания: компонент либо рендерит таблицу
+     * (пары могут быть пустыми — группа подтверждено пуста), либо не рендерит
+     * ничего (период не опубликован / данных нет) — это не «пустая неделя»,
+     * и помечать группу скачанной по такому ответу нельзя.
+     */
+    sealed interface WeekParseResult {
+        data class Table(val lessons: List<PublicLesson>) : WeekParseResult
+        data object NoTable : WeekParseResult
+    }
+
+    fun parseWeekResult(html: String): WeekParseResult =
+        parseWeek(html)?.let { WeekParseResult.Table(it) } ?: WeekParseResult.NoTable
+
+    /**
+     * Список опубликованных периодов из `<select>` той же страницы: значения вида
+     * `07.12.2026_13.12.2026`. Это календарная сетка на год вперёд, а не признак
+     * наличия данных конкретной недели — использовать только как подсказку для
+     * дат за горизонтом списка; основной страж неопубликованной недели — [NoTable].
+     */
+    fun parsePeriods(html: String): List<String> =
+        PERIOD_VALUE.findAll(html).map { it.groupValues[1] }.distinct().toList()
+
     fun parseGroups(html: String): List<PublicGroupInfo> {
         val payload = AR_ELEMENTS.find(html)?.groupValues?.get(1) ?: return emptyList()
         return GROUP_ENTRY.findAll(payload).map { match ->
