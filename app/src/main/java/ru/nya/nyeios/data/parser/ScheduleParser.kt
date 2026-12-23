@@ -171,14 +171,16 @@ object ScheduleParser {
                     }
 
                     if (subject.isNotEmpty() || room.isNotEmpty()) {
+                        val normType = typeRaw.lowercase(Locale.ROOT).replace('ё', 'е')
                         val lessonType = when {
-                            typeRaw.contains("лек", ignoreCase = true) -> LessonType.LECTURE
-                            typeRaw.contains("сем", ignoreCase = true) -> LessonType.SEMINAR
-                            typeRaw.contains("прак", ignoreCase = true) -> LessonType.PRACTICE
-                            typeRaw.contains("лаб", ignoreCase = true) -> LessonType.LAB
-                            typeRaw.contains("экз", ignoreCase = true) ||
-                                    typeRaw.contains("зач", ignoreCase = true) ||
-                                    typeRaw.contains("контр", ignoreCase = true) -> LessonType.EXAM
+                            normType.contains("лек") -> LessonType.LECTURE
+                            normType.contains("сем") -> LessonType.SEMINAR
+                            normType.contains("прак") -> LessonType.PRACTICE
+                            normType.contains("лаб") -> LessonType.LAB
+                            normType.contains("экз") ||
+                                    normType.contains("зач") ||
+                                    normType.contains("диф") ||
+                                    normType.contains("контр") -> LessonType.EXAM
                             else -> LessonType.OTHER
                         }
 
@@ -192,7 +194,8 @@ object ScheduleParser {
                                 subject = subject,
                                 room = room,
                                 teacher = teacher,
-                                type = lessonType
+                                type = lessonType,
+                                rawType = typeRaw
                             )
                         )
                     }
@@ -302,7 +305,7 @@ object ScheduleParser {
     }
 
     private fun isLessonType(text: String): Boolean {
-        val clean = text.trim().lowercase(Locale.ROOT)
+        val clean = text.trim().lowercase(Locale.ROOT).replace('ё', 'е')
         if (clean.isEmpty()) return false
         return clean.startsWith("лек") ||
                 clean.startsWith("прак") ||

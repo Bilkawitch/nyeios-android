@@ -89,6 +89,7 @@ class ScheduleParserTest {
         assertEquals("204", lesson1.room)
         assertEquals("Иванова И.И.", lesson1.teacher)
         assertEquals(LessonType.PRACTICE, lesson1.type)
+        assertEquals("Практ.", lesson1.rawType)
 
         val lesson2 = monday.lessons[1]
         assertEquals("История России", lesson2.subject)
@@ -435,6 +436,61 @@ class ScheduleParserTest {
         assertEquals("Чайченко Мария Владимировна", peLessonWed!!.teacher)
         assertEquals(LessonType.PRACTICE, peLessonWed.type)
         assertEquals("Подгруппа 1", peLessonWed.subgroup)
+    }
+
+    @Test
+    fun testParseDiffCreditWithYoAndRawType() {
+        val html = """
+            <!DOCTYPE html>
+            <html>
+            <head><title>Расписание</title></head>
+            <body>
+                <table class="schedule-table">
+                    <thead>
+                        <tr>
+                            <th>Время</th>
+                            <th>Понедельник 21.12</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1 пара 08:30 - 10:00</td>
+                            <td>
+                                <table class="schedule-cell">
+                                    <tr><td>Математика</td><td>101</td></tr>
+                                    <tr><td>Иванов И.И.</td><td>Диф. зачёт</td></tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>2 пара 10:10 - 11:40</td>
+                            <td>
+                                <table class="schedule-cell">
+                                    <tr><td>Физика</td><td>202</td></tr>
+                                    <tr><td>Петров П.П.</td><td>Зачёт</td></tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </body>
+            </html>
+        """.trimIndent()
+
+        val schedule = ScheduleParser.parse(html, offsetWeeks = 0, startDateStr = "21.12.2026", endDateStr = "27.12.2026")
+        assertNotNull(schedule)
+        val lessons = schedule!!.days[0].lessons
+        assertEquals(2, lessons.size)
+
+        val diffCredit = lessons[0]
+        assertEquals("Диф. зачёт", diffCredit.rawType)
+        assertEquals(LessonType.EXAM, diffCredit.type)
+        assertEquals("Математика", diffCredit.subject)
+
+        val credit = lessons[1]
+        assertEquals("Зачёт", credit.rawType)
+        assertEquals(LessonType.EXAM, credit.type)
+        assertEquals("Физика", credit.subject)
     }
 
     @Test

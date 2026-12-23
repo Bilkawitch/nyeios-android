@@ -821,7 +821,10 @@ class EiosRepository(private val context: Context) {
                 } else {
                     ScheduleParser.inferLessonNumber(lesson.time)
                 }
-                lesson.copy(lessonNumber = validNumber)
+                lesson.copy(
+                    lessonNumber = validNumber,
+                    rawType = (lesson.rawType as String?).orEmpty()
+                )
             }
             day.copy(dateString = cleanDate, isToday = isToday, lessons = updatedLessons)
         }
@@ -1152,6 +1155,22 @@ class EiosRepository(private val context: Context) {
         val m = seconds / 60
         val s = seconds % 60
         return if (m > 0) AppLocale.pick("$m мин $s с", "$m min $s s") else AppLocale.pick("$s с", "$s s")
+    }
+
+    /**
+     * Быстрое не-сетевое чтение кэша расписания за неделю [offsetWeeks] (по умолчанию текущая неделя 0).
+     * Полный аналог [getCachedCurriculum]: при отсутствии файла или ошибке возвращает null.
+     */
+    fun getCachedSchedule(offsetWeeks: Int = 0): WeekSchedule? {
+        val (startD, endD) = getWeekDates(offsetWeeks)
+        val cacheFile = File(context.cacheDir, "schedule_${startD}_${endD}.json")
+        if (!cacheFile.exists()) return null
+        return try {
+            val cached = gson.fromJson(cacheFile.readText(), WeekSchedule::class.java) ?: return null
+            sanitizeCachedSchedule(cached.copy(offsetWeeks = offsetWeeks))
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun getCachedCurriculum(): List<CurriculumTerm>? {

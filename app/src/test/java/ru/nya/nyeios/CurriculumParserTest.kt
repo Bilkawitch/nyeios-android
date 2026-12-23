@@ -130,4 +130,170 @@ class CurriculumParserTest {
         assertEquals(CurriculumControlType.EXAM, subject7.controlCategory)
         assertEquals("Отлично", subject7.grade)
     }
+
+    @Test
+    fun testControlTypesWithYoLetter() {
+        val html = """
+            <div id="workarea">
+                <div class="curriculum-terms-list">
+                    <div>
+                        <span class="curriculum-term menu-item-link-text opened">8 семестр</span>
+                    </div>
+                    <div class="curriculum-term-content" id="curriculum-term-8">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Дисциплина</th>
+                                    <th>Форма контроля</th>
+                                    <th>Всего часов</th>
+                                    <th>ЗЕТ</th>
+                                    <th>Текущий контроль</th>
+                                    <th>Рейтинг по текущей</th>
+                                    <th>Семестровый рейтинг</th>
+                                    <th>Баллы на экзамене</th>
+                                    <th>Итоговый рейтинг</th>
+                                    <th>Оценка</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Физика</td>
+                                    <td>Зачёт</td>
+                                    <td>108</td>
+                                    <td>3</td>
+                                    <td>40</td>
+                                    <td>80%</td>
+                                    <td>80%</td>
+                                    <td>0</td>
+                                    <td>0</td>
+                                    <td></td>
+                                </tr>
+                                <tr>
+                                    <td>Педагогика</td>
+                                    <td>Зачёт с оценкой</td>
+                                    <td>144</td>
+                                    <td>4</td>
+                                    <td>45</td>
+                                    <td>90%</td>
+                                    <td>90%</td>
+                                    <td>0</td>
+                                    <td>0</td>
+                                    <td></td>
+                                </tr>
+                                <tr>
+                                    <td>Практика</td>
+                                    <td>Диф. зачёт</td>
+                                    <td>216</td>
+                                    <td>6</td>
+                                    <td>45</td>
+                                    <td>90%</td>
+                                    <td>90%</td>
+                                    <td>0</td>
+                                    <td>0</td>
+                                    <td></td>
+                                </tr>
+                                <tr>
+                                    <td>Курсовая работа</td>
+                                    <td>Курсовая</td>
+                                    <td>72</td>
+                                    <td>2</td>
+                                    <td>30</td>
+                                    <td>60%</td>
+                                    <td>60%</td>
+                                    <td>0</td>
+                                    <td>0</td>
+                                    <td></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        """.trimIndent()
+
+        val terms = CurriculumParser.parse(html)
+        assertEquals(1, terms.size)
+        val subjects = terms[0].subjects
+        assertEquals(4, subjects.size)
+
+        assertEquals(CurriculumControlType.TEST, subjects[0].controlCategory)
+        assertEquals("Зачёт", subjects[0].controlType)
+        assertEquals(CurriculumControlType.GRADED_TEST, subjects[1].controlCategory)
+        assertEquals("Зачёт с оценкой", subjects[1].controlType)
+        assertEquals(CurriculumControlType.GRADED_TEST, subjects[2].controlCategory)
+        assertEquals("Диф. зачёт", subjects[2].controlType)
+        assertEquals(CurriculumControlType.COURSEWORK, subjects[3].controlCategory)
+        assertEquals("Курсовая", subjects[3].controlType)
+    }
+
+    @Test
+    fun testFallbackTableControlTypesWithYoLetter() {
+        val html = """
+            <div id="workarea">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Дисциплина</th>
+                            <th>Форма контроля</th>
+                            <th>Всего часов</th>
+                            <th>ЗЕТ</th>
+                            <th>Текущий контроль</th>
+                            <th>Рейтинг по текущей</th>
+                            <th>Семестровый рейтинг</th>
+                            <th>Баллы на экзамене</th>
+                            <th>Итоговый рейтинг</th>
+                            <th>Оценка</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Физика</td>
+                            <td>Зачёт</td>
+                            <td>108</td>
+                            <td>3</td>
+                            <td>40</td>
+                            <td>80%</td>
+                            <td>80%</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td></td>
+                        </tr>
+                        <tr>
+                            <td>Педагогика</td>
+                            <td>Зачёт с оценкой</td>
+                            <td>144</td>
+                            <td>4</td>
+                            <td>45</td>
+                            <td>90%</td>
+                            <td>90%</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td></td>
+                        </tr>
+                        <tr>
+                            <td>Курсовая работа</td>
+                            <td>Курсовая</td>
+                            <td>72</td>
+                            <td>2</td>
+                            <td>30</td>
+                            <td>60%</td>
+                            <td>60%</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        """.trimIndent()
+
+        val terms = CurriculumParser.parse(html)
+        assertEquals(1, terms.size)
+        val subjects = terms[0].subjects
+        assertEquals(3, subjects.size)
+
+        assertEquals(CurriculumControlType.TEST, subjects[0].controlCategory)
+        assertEquals(CurriculumControlType.GRADED_TEST, subjects[1].controlCategory)
+        assertEquals(CurriculumControlType.COURSEWORK, subjects[2].controlCategory)
+    }
 }

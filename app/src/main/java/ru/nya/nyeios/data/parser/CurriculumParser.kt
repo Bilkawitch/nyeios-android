@@ -50,11 +50,12 @@ object CurriculumParser {
                     val tds = tr.select("td, th").map { it.text().trim() }
                     if (tds.size >= 9) {
                         val cType = tds[1]
+                        val normControl = cType.lowercase(Locale.ROOT).replace('ё', 'е')
                         val category = when {
-                            cType.contains("экзамен", ignoreCase = true) -> CurriculumControlType.EXAM
-                            cType.contains("диф", ignoreCase = true) || cType.contains("зачет с оценкой", ignoreCase = true) -> CurriculumControlType.GRADED_TEST
-                            cType.contains("зачет", ignoreCase = true) -> CurriculumControlType.TEST
-                            cType.contains("курсов", ignoreCase = true) -> CurriculumControlType.COURSEWORK
+                            normControl.contains("экзамен") -> CurriculumControlType.EXAM
+                            normControl.contains("диф") || normControl.contains("зачет с оценкой") -> CurriculumControlType.GRADED_TEST
+                            normControl.contains("зачет") -> CurriculumControlType.TEST
+                            normControl.contains("курсов") -> CurriculumControlType.COURSEWORK
                             else -> CurriculumControlType.OTHER
                         }
 
@@ -101,10 +102,12 @@ object CurriculumParser {
                     val tds = tr.select("td, th").map { it.text().trim() }
                     if (tds.size >= 9) {
                         val cType = tds[1]
+                        val normControl = cType.lowercase(Locale.ROOT).replace('ё', 'е')
                         val category = when {
-                            cType.contains("экзамен", ignoreCase = true) -> CurriculumControlType.EXAM
-                            cType.contains("диф", ignoreCase = true) || cType.contains("зачет с оценкой", ignoreCase = true) -> CurriculumControlType.GRADED_TEST
-                            cType.contains("зачет", ignoreCase = true) -> CurriculumControlType.TEST
+                            normControl.contains("экзамен") -> CurriculumControlType.EXAM
+                            normControl.contains("диф") || normControl.contains("зачет с оценкой") -> CurriculumControlType.GRADED_TEST
+                            normControl.contains("зачет") -> CurriculumControlType.TEST
+                            normControl.contains("курсов") -> CurriculumControlType.COURSEWORK
                             else -> CurriculumControlType.OTHER
                         }
                         subjects.add(

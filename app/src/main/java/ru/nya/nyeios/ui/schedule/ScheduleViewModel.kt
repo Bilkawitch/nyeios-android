@@ -3,12 +3,14 @@ package ru.nya.nyeios.ui.schedule
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.nya.nyeios.data.changes.ChangesRepository
 import ru.nya.nyeios.data.history.ScoreHistoryRepository
 import ru.nya.nyeios.data.model.AuthSession
@@ -28,6 +30,10 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow<ScheduleUiState>(ScheduleUiState.Loading)
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
+
+    /** Расписание текущей недели (offset 0) независимо от выбранной в UI недели. */
+    private val _currentWeekSchedule = MutableStateFlow<WeekSchedule?>(null)
+    val currentWeekSchedule: StateFlow<WeekSchedule?> = _currentWeekSchedule.asStateFlow()
 
     /** Тихо досчитанные уровни пар (поток/группа) по неделям. */
     val flowWeeks: StateFlow<Map<String, FlowWeekState>> = flowRepository.weekStates
@@ -101,6 +107,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             val result = repository.getSchedule(offset, forceNetwork)
             result.onSuccess { schedule ->
                 if (offset == 0) {
+                    _currentWeekSchedule.value = schedule
                     val todayIndex = schedule.days.indexOfFirst { it.isToday }
                     if (todayIndex >= 0) {
                         _selectedDayIndex.value = todayIndex
@@ -126,6 +133,33 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                 cachedSchedule?.let { cached ->
                     flowRepository.requestWeek(cached.group, cached.startDate, cached.endDate)
                 }
+            }
+        }
+    }
+
+    /**
+     * Гарантирует наличие расписания текущей недели (offset 0) для БРС.
+     * При !forceNetwork сначала читает кэш на IO; если кэша нет или запрошено
+     * обновление (forceNetwork), фоново догружает неделю 0. Не меняет выбранную
+     * пользователем неделю (_weekOffset) и состояние экрана расписания.
+     */
+    fun ensureCurrentWeekLoaded(forceNetwork: Boolean = false) {
+        viewModelScope.launch {
+            val cached = if (!forceNetwork) {
+                withContext(Dispatchers.IO) {
+                    repository.getCachedSchedule(0)
+                }
+            } else {
+                null
+            }
+            if (cached != null) {
+                _currentWeekSchedule.value = cached
+                return@launch
+            }
+            val result = repository.getSchedule(0, forceNetwork = forceNetwork)
+            result.onSuccess { schedule ->
+                _currentWeekSchedule.value = schedule
+                changesRepository.onScheduleFetched(schedule)
             }
         }
     }
@@ -187,6 +221,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     fun logout() {
         repository.logout()
         changesRepository.reset()
+        _currentWeekSchedule.value = null
         hideLoginSheet()
     }
 }

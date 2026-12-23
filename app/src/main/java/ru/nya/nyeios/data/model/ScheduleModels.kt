@@ -16,7 +16,8 @@ data class LessonItem(
     val subject: String,
     val room: String,
     val teacher: String,
-    val type: LessonType
+    val type: LessonType,
+    val rawType: String = ""
 )
 
 data class DaySchedule(
