@@ -7,8 +7,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Persistent store for the public GitHub status snapshot. An interface so the feed logic can be
- * tested on the JVM without Android preferences.
+ * Persistent store for the public EIOS status snapshot (`gwestell.mooo.com`). An interface so
+ * the feed logic can be tested on the JVM without Android preferences.
  */
 internal interface EiosStatusFeedStore {
     fun readCachedJson(): String?
@@ -50,16 +50,19 @@ internal class PrefsEiosStatusFeedStore(context: Context) : EiosStatusFeedStore 
 }
 
 /**
- * Third monitor source: a public read-only JSON published by the monitor to GitHub
- * (`Bilkawitch/sttpage`, branch `status`), documented as the "EIOS status JSON" contract.
+ * Public monitor source: a read-only JSON status snapshot served at `gwestell.mooo.com/eios/`
+ * (`status.json`), following the "EIOS status JSON" contract.
  *
  * Design (follows the feed documentation):
  * - poll at most once per minute; keep the last valid snapshot locally and serve it while it is
- *   younger than [CACHE_TRUST_MS] (the file itself updates every 10 minutes and GitHub's CDN may
+ *   younger than [CACHE_TRUST_MS] (the file itself updates every 10 minutes and the CDN may
  *   serve a copy up to 5 minutes old, so refetching faster than that is pointless);
  * - a 404 / network failure is not "site down": fall back to the cached snapshot, never throw;
- * - freshness is recomputed from `ts` (or `publishedAt`) on every read: the server-side `ageSec`
- *   only describes the moment of publication, and a cached file may be hours old;
+ * - freshness is recomputed from `ts` (or `publishedAt` when `ts` is absent) on every read:
+ *   the server-side `ageSec` only describes the moment of publication, and a cached file may be
+ *   hours old. `gwestell.mooo.com` recomputes `publishedAt` on every HTTP request while `ts`
+ *   keeps the real monitor cycle time — so `ts` must win, otherwise an old snapshot would look
+ *   freshly published forever;
  * - after [STALE_AGE_MS] (15 minutes, one and a half publication intervals) without a fresh
  *   cycle the snapshot is flagged `stale`, and the refresh gate ignores it (it must not claim
  *   the site is dead from a file the monitor stopped updating); an explicit check
@@ -75,9 +78,11 @@ internal class EiosStatusFeed(
     private val fetchBody: suspend (url: String, timeoutMs: Long) -> String?,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val sleep: suspend (millis: Long) -> Unit = { delay(it) },
-) {
+) : EiosMonitorProbe {
 
     private val mutex = Mutex()
+
+    override suspend fun probe(force: Boolean): EiosMonitorFetch? = load(force)
 
     suspend fun load(force: Boolean): EiosMonitorFetch? = mutex.withLock {
         val now = clock()
@@ -135,6 +140,8 @@ internal class EiosStatusFeed(
     }
 
     private fun normalize(summary: EiosMonitorSummary, nowMs: Long): EiosMonitorFetch? {
+        // `ts` wins over `publishedAt`: gwestell.mooo.com recomputes `publishedAt` on every HTTP
+        // request, so preferring it would make a dead monitor look freshly published forever.
         val referenceTs = summary.ts.takeIf { it > 0L } ?: summary.publishedAt ?: return null
         val ageMs = (nowMs - referenceTs).coerceAtLeast(0L)
         val freshEnough = ageMs <= STALE_AGE_MS
@@ -152,7 +159,7 @@ internal class EiosStatusFeed(
     private data class NetworkSnapshot(val raw: String, val summary: EiosMonitorSummary)
 
     companion object {
-        const val STATUS_URL = "https://raw.githubusercontent.com/Bilkawitch/sttpage/status/summary.json"
+        const val STATUS_URL = "https://gwestell.mooo.com/eios/status.json"
 
         /** The feed documentation asks clients to poll at most once per minute. */
         const val MIN_ATTEMPT_INTERVAL_MS = 60_000L

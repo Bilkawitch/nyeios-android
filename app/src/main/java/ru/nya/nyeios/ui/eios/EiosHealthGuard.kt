@@ -70,11 +70,13 @@ import ru.nya.nyeios.ui.theme.nycWell
 /**
  * EIOS availability guard in front of every user-triggered refresh.
  *
- * Before a refresh actually starts the guard asks the LAN monitor for its verdict. If the
- * monitor has no usable answer (unreachable, 429, malformed body) the refresh proceeds
- * silently — the gate must never block work or show an error; it is a fail-open heuristic.
- * Only an explicit "not healthy" verdict opens the themed warning popup with the pending
- * refresh action preserved, so the user decides whether to try anyway.
+ * Before a refresh actually starts the guard asks the public status monitor
+ * (`gwestell.mooo.com/eios/status.json`, see [EiosMonitorClient]) for its verdict. If the
+ * monitor has no usable answer (unreachable, 429, malformed body, stale snapshot or
+ * `status = unknown`) the refresh proceeds silently — the gate must never block work or show
+ * an error; it is a fail-open heuristic. Only an explicit trusted "not healthy" verdict
+ * (`status != unknown`) opens the themed warning popup with the pending refresh action
+ * preserved, so the user decides whether to try anyway.
  */
 data class EiosHealthUiState(
     /** Non-null while the warning popup is visible; the answer of the monitor. */
@@ -103,8 +105,11 @@ class EiosHealthViewModel(application: Application) : AndroidViewModel(applicati
             val fetch = EiosMonitorClient.getInstance(getApplication()).fetch()
             val summary = fetch?.summary
             // A cached fetch can bypass the chain, so the freshness rule is enforced here too:
-            // data older than 15 minutes must not block a refresh, even if it says "down".
-            val usable = summary != null && EiosMonitorFreshness.isTrusted(summary)
+            // data older than 15 minutes, flagged stale or with status=unknown must not block
+            // a refresh, even if it says "down".
+            val usable = summary != null &&
+                EiosMonitorFreshness.isTrusted(summary) &&
+                summary.status != EiosMonitorSummary.STATUS_UNKNOWN
             if (usable && !summary.isHealthy) {
                 pendingAction = action
                 _uiState.value = EiosHealthUiState(warning = summary)
@@ -155,7 +160,7 @@ private data class EiosHealthMetric(val labelRes: Int, val value: String)
 internal const val EIOS_HEALTH_OLD_DATA_AGE_SEC = 15 * 60L
 
 /**
- * Age of the monitor snapshot. Long-cached data (the public GitHub fallback may be minutes old)
+ * Age of the monitor snapshot. Long-cached data (the public status feed may be minutes old)
  * is displayed as publication time per the public feed documentation, not as a raw second count.
  */
 @Composable

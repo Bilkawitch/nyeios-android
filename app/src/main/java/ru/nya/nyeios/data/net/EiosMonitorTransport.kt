@@ -13,9 +13,10 @@ import okhttp3.Response
 import ru.nya.nyeios.data.AppLocale
 
 /**
- * Plain-HTTP transport for the monitor probe. Kept separate from [EiosMonitorFailover] so the
- * real OkHttp branch (deadline, status mapping, body cap) can be exercised by JVM tests against
- * a loopback server — the failover unit tests only cover the sequencing policy.
+ * HTTP transport for the monitor probe. Kept separate from the probing/failover policy in
+ * [EiosMonitorFailover]/[EiosPublicStatusProbe] so the real OkHttp branch (deadline, status
+ * mapping, body cap) can be exercised by JVM tests against a loopback server — the policy unit
+ * tests only cover sequencing/filtering.
  *
  * Per-attempt hard deadline is OkHttp `callTimeout`, which spans DNS, connect, write and read
  * of the whole call. [MAX_BODY_BYTES] caps the response read so a wrong/rogue service on the
@@ -28,12 +29,12 @@ internal class EiosMonitorHttpTransport(
 
     private val clients = ConcurrentHashMap<Long, OkHttpClient>()
 
-    /** POST as required by the LAN monitor public API. */
+    /** POST for the legacy LAN monitor public API (kept for failover/chain tests). */
     suspend fun fetchBody(url: String, timeoutMs: Long): String? = fetch(url, timeoutMs, post = true)
 
     /**
-     * GET for the public GitHub status feed: `raw.githubusercontent.com` answers 403 to POST,
-     * so the fallback must use the method documented by the feed contract.
+     * GET for the public status feed at `gwestell.mooo.com/eios/status.json`: the endpoint
+     * serves the snapshot on GET and does not accept the LAN API's empty POST.
      */
     suspend fun fetchGetBody(url: String, timeoutMs: Long): String? = fetch(url, timeoutMs, post = false)
 

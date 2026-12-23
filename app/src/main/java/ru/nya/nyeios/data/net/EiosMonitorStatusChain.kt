@@ -1,13 +1,15 @@
 package ru.nya.nyeios.data.net
 
 /**
- * Monitor source chain: the two LAN endpoints first (fast, freshest data), then the public
- * GitHub snapshot as the third fallback.
+ * Monitor source chain: optional primary endpoints first, then the public status snapshot at
+ * `gwestell.mooo.com/eios/status.json` as the fallback. Production currently probes the public
+ * snapshot directly via [EiosPublicStatusProbe]; the chain remains for multi-source setups and
+ * isolated tests.
  *
  * A source may drive the "site is not in shape" popup only when its data is fresh and means
- * something. The GitHub file keeps its last state after the monitor dies, so a snapshot older
- * than [EiosMonitorFreshness.TRUST_AGE_MS] (15 minutes) is treated as no verdict at all: the
- * refresh proceeds silently. The same applies to a stale flag from the monitor and to
+ * something. The public snapshot keeps its last state after the monitor dies, so a snapshot
+ * older than [EiosMonitorFreshness.TRUST_AGE_MS] (15 minutes) is treated as no verdict at all:
+ * the refresh proceeds silently. The same applies to a stale flag from the monitor and to
  * `status = unknown` from the fallback, exactly as the public feed documentation requires —
  * "404/сеть — не «сайт упал», unknown — «нет данных мониторинга»". An explicit settings check
  * (`force = true`) may still receive the stale snapshot so it can be displayed together with

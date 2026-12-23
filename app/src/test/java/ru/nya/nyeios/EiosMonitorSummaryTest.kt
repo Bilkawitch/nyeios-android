@@ -12,7 +12,8 @@ import ru.nya.nyeios.data.net.EiosMonitorSummary
  * Contract tests for the EIOS monitor summary payload.
  *
  * The JSON shape is defined by the nyan-ops server:
- * `server/admin-daemon/eios_summary.go` (docs/API.md §13.8–13.9).
+ * `server/admin-daemon/eios_summary.go` (docs/API.md §13.8–13.9) and served publicly at
+ * `gwestell.mooo.com/eios/status.json`.
  */
 class EiosMonitorSummaryTest {
 
@@ -139,7 +140,7 @@ class EiosMonitorSummaryTest {
     }
 
     @Test
-    fun `parses public github feed envelope fields`() {
+    fun `parses public status feed envelope fields`() {
         val publicFeed = """
             {"schema":1,"publishedAt":1794844764680,"source":"nyan-ops","ts":1794844744664,"ageSec":20,
              "stale":false,"status":"up","alive":true,"state":"OK","label":"ШТАТНО",
@@ -159,7 +160,7 @@ class EiosMonitorSummaryTest {
     }
 
     @Test
-    fun `lan payload has no public feed envelope fields`() {
+    fun `legacy lan payload has no public feed envelope fields`() {
         val summary = EiosMonitorSummary.parse(fullPayload)
 
         assertNotNull(summary)

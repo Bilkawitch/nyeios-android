@@ -6,18 +6,20 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.nya.nyeios.data.net.EiosMonitorFreshness
 import ru.nya.nyeios.data.net.EiosMonitorSummary
 import ru.nya.nyeios.data.net.EiosStatusFeed
 import ru.nya.nyeios.data.net.EiosStatusFeedStore
 
 /**
- * Contract for the public GitHub status feed used as the third monitor fallback
- * (`https://raw.githubusercontent.com/Bilkawitch/sttpage/status/summary.json`).
+ * Contract for the public EIOS status feed
+ * (`https://gwestell.mooo.com/eios/status.json`).
  *
  * Rules from the feed documentation:
  * - poll at most once per minute, keep the last valid JSON locally;
  * - 404 / network failure is not "site down" — fall back to the cached snapshot;
  * - freshness is computed from `ts` / `publishedAt`, not from the server-side `ageSec`;
+ *   `ts` must win because `publishedAt` is restamped on every HTTP request;
  * - after 15 minutes without a fresh cycle the data is stale;
  * - an explicit check retries twice (backoff 1 s, 2 s) with a 10 s timeout.
  */
@@ -82,6 +84,11 @@ class EiosStatusFeedTest {
          "loading":{"ttfbMs":99,"freeWorkers":8,"freeLabel":"≥ 8 свободно","serviceMs":141,"queueRatio":1.51,"rps":26.9},
          "uptime":{"h24":100,"d7":100,"d30":100},"session":{"configured":true,"ok":true}}
     """.trimIndent()
+
+    @Test
+    fun `status endpoint points to gwestell public snapshot`() {
+        assertEquals("https://gwestell.mooo.com/eios/status.json", EiosStatusFeed.STATUS_URL)
+    }
 
     @Test
     fun `first load fetches and caches the public status`() = runBlocking {
@@ -211,6 +218,28 @@ class EiosStatusFeedTest {
 
         assertEquals(600L, result!!.summary.ageSec)
         assertTrue("ten minutes old is not stale yet", !result.summary.stale)
+    }
+
+    @Test
+    fun `recomputes age from ts even when publishedAt is refreshed on every request`() = runBlocking {
+        val store = FakeStore()
+        val json = """
+            {"schema":1,"publishedAt":$now,"source":"nyan-ops","ts":${now - 20 * 60_000L},
+             "ageSec":1,"stale":false,"status":"down","alive":false,"state":"BACKEND_DOWN",
+             "label":"САЙТ НЕДОСТУПЕН","reason":"портал не отвечает","confirmed":true,
+             "loading":{"ttfbMs":0,"freeWorkers":0},"uptime":{"h24":99,"d7":99,"d30":99},
+             "session":{"configured":true,"ok":true}}
+        """.trimIndent()
+        val fetch = FakeFetch().apply { result = json }
+        val feed = buildFeed(store, fetch)
+
+        val result = feed.load(force = false)
+
+        assertNotNull(result)
+        assertEquals(1200L, result!!.summary.ageSec)
+        assertTrue(result.summary.stale)
+        assertTrue("twenty-minute-old cycle must not be trusted", !EiosMonitorFreshness.isTrusted(result.summary))
+        assertEquals(EiosMonitorFreshness.Level.STALE, EiosMonitorFreshness.level(result.summary))
     }
 
     @Test

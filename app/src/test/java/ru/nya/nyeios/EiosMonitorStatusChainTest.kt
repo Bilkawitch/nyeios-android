@@ -11,11 +11,12 @@ import ru.nya.nyeios.data.net.EiosMonitorStatusChain
 import ru.nya.nyeios.data.net.EiosMonitorSummary
 
 /**
- * Third-source policy: LAN endpoints first (fast, freshest), then the public GitHub feed.
- * Stale, expired (older than 15 minutes) or `unknown` fallback data must never open the
- * "site is dead" popup — it fails open instead, exactly as the public feed documentation
- * requires. An explicit settings check (`force = true`) is allowed to return stale data so it
- * can be shown with its age or rejected as overdue.
+ * Multi-source chain policy: optional primary endpoints first, then the public status snapshot
+ * at `gwestell.mooo.com/eios/status.json` as the fallback. Stale, expired (older than 15
+ * minutes) or `unknown` fallback data must never open the "site is dead" popup — it fails open
+ * instead, exactly as the public feed documentation requires. An explicit settings check
+ * (`force = true`) is allowed to return stale data so it can be shown with its age or rejected
+ * as overdue.
  */
 class EiosMonitorStatusChainTest {
 
@@ -45,7 +46,10 @@ class EiosMonitorStatusChainTest {
     )
 
     private fun fetch(value: EiosMonitorSummary) =
-        EiosMonitorFetch(summary = value, endpoint = "https://raw.githubusercontent.com")
+        EiosMonitorFetch(
+            summary = value,
+            endpoint = "https://gwestell.mooo.com/eios/status.json",
+        )
 
     @Test
     fun `primary answer is returned without touching the fallback`() = runBlocking {
@@ -61,7 +65,7 @@ class EiosMonitorStatusChainTest {
     }
 
     @Test
-    fun `fallback is used when both LAN endpoints fail`() = runBlocking {
+    fun `fallback is used when every primary endpoint fails`() = runBlocking {
         val fallbackFetch = fetch(summary(status = "down", alive = false))
         val chain = EiosMonitorStatusChain(FakeProbe(null), FakeProbe(fallbackFetch))
 

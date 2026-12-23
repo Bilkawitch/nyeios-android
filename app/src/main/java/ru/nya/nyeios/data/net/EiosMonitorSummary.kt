@@ -7,20 +7,21 @@ import com.google.gson.JsonParser
  * Compact read-only snapshot of the EIOS availability monitor.
  *
  * Contract source of truth: `nyan-ops` server, `server/admin-daemon/eios_summary.go`
- * (`EiosSummary`), documented in `docs/API.md` §13.8–13.9. The monitor is a separate
- * LAN service (`:7790`) that probes `eios.gukolomna.ru`; this app only reads its verdict.
+ * (`EiosSummary`), documented in `docs/API.md` §13.8–13.9. The monitor probes
+ * `eios.gukolomna.ru` and publishes its verdict as a public JSON snapshot at
+ * `gwestell.mooo.com/eios/status.json`; this app only reads that verdict.
  *
- * The payload is intentionally parsed defensively: the monitor is a third-party service
- * on a LAN address, so a malformed / truncated / non-JSON answer must degrade to `null`
- * instead of crashing a refresh. Server-side `label` / `reason` / `state` are Russian
- * diagnostic strings and are rendered as data, not translated.
+ * The payload is intentionally parsed defensively: the snapshot is a third-party feed, so a
+ * malformed / truncated / non-JSON answer must degrade to `null` instead of crashing a refresh.
+ * Server-side `label` / `reason` / `state` are Russian diagnostic strings and are rendered as
+ * data, not translated.
  */
 data class EiosMonitorSummary(
-    /** Schema version of the public GitHub status feed (`schema` field); null for LAN API. */
+    /** Schema version of the public status feed (`schema` field); null for legacy LAN API. */
     val schemaVersion: Int? = null,
-    /** When the monitor published the public status file, unix ms (GitHub feed only). */
+    /** When the snapshot was published, unix ms (public feed only; restamped per HTTP request). */
     val publishedAt: Long? = null,
-    /** Producer id, e.g. `nyan-ops` (GitHub feed only). */
+    /** Producer id, e.g. `nyan-ops` (public feed only). */
     val source: String? = null,
     /** Time of the last monitor cycle, unix ms. */
     val ts: Long = 0L,
@@ -156,11 +157,12 @@ data class EiosMonitorSession(
  * Freshness policy for a monitor snapshot, shared by the refresh gate and the explicit
  * settings check.
  *
- * The monitor publishes its snapshot roughly every 10 minutes. When the publishing process
- * dies, the LAN endpoints simply stop answering (the gate fails open), but the public GitHub
- * file keeps serving its last state forever. The age of the snapshot itself is therefore the
- * only signal that separates "the monitor is alive and says the site is down" from "nobody has
- * updated this file for half an hour":
+ * The monitor publishes its snapshot roughly every 10 minutes to `gwestell.mooo.com`
+ * (`status.json`). When the publishing process dies, the endpoint stops refreshing the file
+ * but keeps serving its last state (with `publishedAt` restamped on every HTTP request, while
+ * `ts` keeps the real cycle time). The age of the snapshot itself is therefore the only signal
+ * that separates "the monitor is alive and says the site is down" from "nobody has updated this
+ * file for half an hour":
  *
  * - up to [TRUST_AGE_MS] the snapshot may drive the refresh gate;
  * - after [TRUST_AGE_MS] it is stale: the gate ignores it and the settings check shows a
