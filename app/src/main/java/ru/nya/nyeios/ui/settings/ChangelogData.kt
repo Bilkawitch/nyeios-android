@@ -18,9 +18,38 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.5.1",
+                releaseDate = "23.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("МОНИТОРИНГ ЭИОС", "EIOS MONITORING"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Заменил источник данных о стабильности \"сервиса\", теперь быстрее",
+                                "Replaced the service stability data source, now faster"
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("БРС", "CURRICULUM"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Экран БРС теперь показывает, если у вас в ближайшее время зачет",
+                                "The BRS screen now shows if you have an upcoming credit"
+                            ),
+                            AppLocale.pick(
+                                "На экране БРС теперь можно добавлять заметки к зачетам",
+                                "You can now add notes to credits on the BRS screen"
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.5.0",
                 releaseDate = "13.12.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("АВТООБНОВЛЕНИЕ", "AUTO-UPDATE"),
