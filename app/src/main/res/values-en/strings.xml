@@ -464,7 +464,7 @@
     <string name="downloads_progress_fmt">Loading %1$d%%...</string>
     <string name="downloads_loading_default">Loading...</string>
     <string name="login_active_session">Active session</string>
-    <string name="version_status_checking">CHECKING FOR UPDATES ON GITHUB...</string>
+    <string name="version_status_checking">CHECKING FOR UPDATES...</string>
     <string name="version_status_available_fmt">Update available: v%1$s</string>
     <string name="version_status_latest">Latest version is installed (no updates)</string>
     <string name="version_status_error_fmt">Check error: %1$s</string>

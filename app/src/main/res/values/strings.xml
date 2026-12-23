@@ -464,7 +464,7 @@
     <string name="downloads_progress_fmt">Загрузка %1$d%%...</string>
     <string name="downloads_loading_default">Загрузка...</string>
     <string name="login_active_session">Активная сессия</string>
-    <string name="version_status_checking">ПРОВЕРКА ОБНОВЛЕНИЙ НА GITHUB...</string>
+    <string name="version_status_checking">ПРОВЕРКА ОБНОВЛЕНИЙ...</string>
     <string name="version_status_available_fmt">Доступно обновление: v%1$s</string>
     <string name="version_status_latest">Установлена последняя версия (обновлений нет)</string>
     <string name="version_status_error_fmt">Ошибка проверки: %1$s</string>
