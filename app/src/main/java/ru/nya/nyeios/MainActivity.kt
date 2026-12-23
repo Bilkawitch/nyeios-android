@@ -274,6 +274,7 @@ class MainActivity : ComponentActivity() {
                     val weekOffset by scheduleViewModel.weekOffset.collectAsState()
                     val selectedDayIndex by scheduleViewModel.selectedDayIndex.collectAsState()
                     val flowWeeks by scheduleViewModel.flowWeeks.collectAsState()
+                    val currentWeekSchedule by scheduleViewModel.currentWeekSchedule.collectAsState()
                     val currentFlowState = (scheduleUiState as? ScheduleUiState.Success)?.schedule?.let { schedule ->
                         flowWeeks["${schedule.startDate}_${schedule.endDate}"]
                     }
@@ -385,7 +386,10 @@ class MainActivity : ComponentActivity() {
                         if (!authSession.isLoggedIn) return@LaunchedEffect
                         when (currentTab) {
                             1 -> if (feedUiState !is FeedUiState.Success) feedViewModel.loadFeed(forceNetwork = false)
-                            2 -> if (curriculumUiState !is CurriculumUiState.Success) curriculumViewModel.loadCurriculum(forceNetwork = false)
+                            2 -> {
+                                if (curriculumUiState !is CurriculumUiState.Success) curriculumViewModel.loadCurriculum(forceNetwork = false)
+                                scheduleViewModel.ensureCurrentWeekLoaded(forceNetwork = false)
+                            }
                         }
                     }
 
@@ -509,7 +513,10 @@ class MainActivity : ComponentActivity() {
                                             when (currentTab) {
                                                 0 -> scheduleViewModel.refresh()
                                                 1 -> feedViewModel.requestSyncFeed()
-                                                2 -> curriculumViewModel.refresh()
+                                                2 -> {
+                                                    curriculumViewModel.refresh()
+                                                    scheduleViewModel.ensureCurrentWeekLoaded(forceNetwork = true)
+                                                }
                                             }
                                         }
                                     },
@@ -778,7 +785,10 @@ class MainActivity : ComponentActivity() {
                                                                 when (currentTab) {
                                                                     0 -> scheduleViewModel.refresh()
                                                                     1 -> feedViewModel.requestSyncFeed()
-                                                                    2 -> curriculumViewModel.refresh()
+                                                                    2 -> {
+                                                                        curriculumViewModel.refresh()
+                                                                        scheduleViewModel.ensureCurrentWeekLoaded(forceNetwork = true)
+                                                                    }
                                                                 }
                                                             }
                                                         }
@@ -1107,19 +1117,31 @@ class MainActivity : ComponentActivity() {
                                             NycCurriculumScreen(
                                                 uiState = curriculumUiState,
                                                 onSelectTerm = { curriculumViewModel.selectTerm(it) },
-                                                onRefresh = { eiosHealthViewModel.requestRefresh { curriculumViewModel.refresh() } },
+                                                onRefresh = {
+                                                    eiosHealthViewModel.requestRefresh {
+                                                        curriculumViewModel.refresh()
+                                                        scheduleViewModel.ensureCurrentWeekLoaded(forceNetwork = true)
+                                                    }
+                                                },
                                                 onOpenLogin = { scheduleViewModel.showLoginSheet() },
                                                 changes = curriculumChanges,
-                                                weeklyGains = curriculumWeeklyGains
+                                                weeklyGains = curriculumWeeklyGains,
+                                                currentWeekSchedule = currentWeekSchedule
                                             )
                                         } else {
                                             CurriculumScreen(
                                                 uiState = curriculumUiState,
                                                 onSelectTerm = { curriculumViewModel.selectTerm(it) },
-                                                onRefresh = { eiosHealthViewModel.requestRefresh { curriculumViewModel.refresh() } },
+                                                onRefresh = {
+                                                    eiosHealthViewModel.requestRefresh {
+                                                        curriculumViewModel.refresh()
+                                                        scheduleViewModel.ensureCurrentWeekLoaded(forceNetwork = true)
+                                                    }
+                                                },
                                                 onOpenLogin = { scheduleViewModel.showLoginSheet() },
                                                 changes = curriculumChanges,
-                                                weeklyGains = curriculumWeeklyGains
+                                                weeklyGains = curriculumWeeklyGains,
+                                                currentWeekSchedule = currentWeekSchedule
                                             )
                                         }
                                         3 -> if (isNycModern) {

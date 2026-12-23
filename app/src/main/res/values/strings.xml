@@ -820,4 +820,20 @@
     <string name="teacher_search_warning_continue">Продолжить</string>
     <string name="teacher_search_warning_continue_countdown">Продолжить (%1$d)</string>
     <string name="teacher_search_warning_leave">Уйти</string>
+
+    <!-- Curriculum notes and upcoming assessments (BRS) -->
+    <string name="curriculum_notes_editor_title">ЗАМЕТКА К ПРЕДМЕТУ</string>
+    <string name="curriculum_notes_button_cd">Заметка к предмету</string>
+    <string name="curriculum_upcoming_credit_today">Зачет сегодня! %1$s</string>
+    <string name="curriculum_upcoming_graded_credit_today">Зачет с оценкой сегодня! %1$s</string>
+    <string name="curriculum_upcoming_exam_today">Экзамен сегодня! %1$s</string>
+    <string name="curriculum_upcoming_credit_one">Зачет через %1$d день! %2$s</string>
+    <string name="curriculum_upcoming_graded_credit_one">Зачет с оценкой через %1$d день! %2$s</string>
+    <string name="curriculum_upcoming_exam_one">Экзамен через %1$d день! %2$s</string>
+    <string name="curriculum_upcoming_credit_few">Зачет через %1$d дня! %2$s</string>
+    <string name="curriculum_upcoming_graded_credit_few">Зачет с оценкой через %1$d дня! %2$s</string>
+    <string name="curriculum_upcoming_exam_few">Экзамен через %1$d дня! %2$s</string>
+    <string name="curriculum_upcoming_credit_many">Зачет через %1$d дней! %2$s</string>
+    <string name="curriculum_upcoming_graded_credit_many">Зачет с оценкой через %1$d дней! %2$s</string>
+    <string name="curriculum_upcoming_exam_many">Экзамен через %1$d дней! %2$s</string>
 </resources>

@@ -812,4 +812,20 @@
     <string name="teacher_search_warning_continue">Continue</string>
     <string name="teacher_search_warning_continue_countdown">Continue (%1$d)</string>
     <string name="teacher_search_warning_leave">Leave</string>
+
+    <!-- Curriculum notes and upcoming assessments (BRS) -->
+    <string name="curriculum_notes_editor_title">SUBJECT NOTE</string>
+    <string name="curriculum_notes_button_cd">Subject note</string>
+    <string name="curriculum_upcoming_credit_today">Credit today! %1$s</string>
+    <string name="curriculum_upcoming_graded_credit_today">Graded credit today! %1$s</string>
+    <string name="curriculum_upcoming_exam_today">Exam today! %1$s</string>
+    <string name="curriculum_upcoming_credit_one">Credit in %1$d day! %2$s</string>
+    <string name="curriculum_upcoming_graded_credit_one">Graded credit in %1$d day! %2$s</string>
+    <string name="curriculum_upcoming_exam_one">Exam in %1$d day! %2$s</string>
+    <string name="curriculum_upcoming_credit_few">Credit in %1$d days! %2$s</string>
+    <string name="curriculum_upcoming_graded_credit_few">Graded credit in %1$d days! %2$s</string>
+    <string name="curriculum_upcoming_exam_few">Exam in %1$d days! %2$s</string>
+    <string name="curriculum_upcoming_credit_many">Credit in %1$d days! %2$s</string>
+    <string name="curriculum_upcoming_graded_credit_many">Graded credit in %1$d days! %2$s</string>
+    <string name="curriculum_upcoming_exam_many">Exam in %1$d days! %2$s</string>
 </resources>

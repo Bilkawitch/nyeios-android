@@ -3,6 +3,8 @@ package ru.nya.nyeios.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import ru.nya.nyeios.R
+import ru.nya.nyeios.data.curriculum.AssessmentKind
+import ru.nya.nyeios.data.curriculum.UpcomingAssessment
 import ru.nya.nyeios.data.floormap.FloorLevel
 import ru.nya.nyeios.data.floormap.RoomType
 import ru.nya.nyeios.data.floormap.RoomWing
@@ -14,6 +16,7 @@ import ru.nya.nyeios.data.model.LessonItem
 import ru.nya.nyeios.data.model.LessonScope
 import ru.nya.nyeios.data.model.LessonScopeParser
 import ru.nya.nyeios.data.model.LessonScopeResolver
+import java.util.Locale
 
 /**
  * Domain enums keep Russian titles because the data layer has no localized Context available.
@@ -102,6 +105,64 @@ fun localizedDayTitle(day: DaySchedule): String {
     }
     val date = day.dayTitle.substringAfter(" - ", "").ifBlank { day.dateString }
     return if (date.isBlank()) full else "$full - $date"
+}
+
+/**
+ * Chooses the string resource for an upcoming assessment/credit banner according to
+ * its kind and remaining days (Russian pluralization: today / one / few / many).
+ * Pure function without Android dependencies, covered by JVM tests.
+ */
+fun upcomingAssessmentMessageRes(
+    kind: AssessmentKind,
+    daysUntil: Int,
+    locale: Locale = Locale.getDefault()
+): Int {
+    if (daysUntil <= 0) {
+        return when (kind) {
+            AssessmentKind.CREDIT -> R.string.curriculum_upcoming_credit_today
+            AssessmentKind.GRADED_CREDIT -> R.string.curriculum_upcoming_graded_credit_today
+            AssessmentKind.EXAM -> R.string.curriculum_upcoming_exam_today
+        }
+    }
+    val form = if (locale.language == "en") {
+        // English has only singular (1 day) and plural (N days), no Slavic plural categories.
+        if (daysUntil == 1) 1 else 3
+    } else {
+        val lastTwo = daysUntil % 100
+        val lastOne = daysUntil % 10
+        when {
+            lastOne == 1 && lastTwo != 11 -> 1
+            lastOne in 2..4 && lastTwo !in 12..14 -> 2
+            else -> 3
+        }
+    }
+    return when (kind) {
+        AssessmentKind.CREDIT -> when (form) {
+            1 -> R.string.curriculum_upcoming_credit_one
+            2 -> R.string.curriculum_upcoming_credit_few
+            else -> R.string.curriculum_upcoming_credit_many
+        }
+        AssessmentKind.GRADED_CREDIT -> when (form) {
+            1 -> R.string.curriculum_upcoming_graded_credit_one
+            2 -> R.string.curriculum_upcoming_graded_credit_few
+            else -> R.string.curriculum_upcoming_graded_credit_many
+        }
+        AssessmentKind.EXAM -> when (form) {
+            1 -> R.string.curriculum_upcoming_exam_one
+            2 -> R.string.curriculum_upcoming_exam_few
+            else -> R.string.curriculum_upcoming_exam_many
+        }
+    }
+}
+
+@Composable
+fun localizedUpcomingAssessmentText(assessment: UpcomingAssessment): String {
+    val res = upcomingAssessmentMessageRes(assessment.kind, assessment.daysUntil)
+    return if (assessment.daysUntil <= 0) {
+        stringResource(res, assessment.dateDisplay)
+    } else {
+        stringResource(res, assessment.daysUntil, assessment.dateDisplay)
+    }
 }
 
 /**

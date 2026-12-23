@@ -29,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +53,15 @@ import ru.nya.nyeios.R
 import ru.nya.nyeios.data.changes.CurriculumChanges
 import ru.nya.nyeios.data.changes.ScoreChange
 import ru.nya.nyeios.data.changes.ScoreField
+import ru.nya.nyeios.data.curriculum.UpcomingAssessment
+import ru.nya.nyeios.data.curriculum.UpcomingAssessmentMatcher
+import ru.nya.nyeios.data.model.WeekSchedule
+import ru.nya.nyeios.data.notes.CurriculumNotesRepository
 import ru.nya.nyeios.ui.common.localizeErrorMessage
+import ru.nya.nyeios.ui.common.localizedUpcomingAssessmentText
+import ru.nya.nyeios.ui.notes.LessonNoteIconButton
+import ru.nya.nyeios.ui.notes.curriculum.CurriculumNoteEditorScreen
+import ru.nya.nyeios.ui.notes.curriculum.CurriculumNotePreviewSheet
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.nya.nyeios.data.model.CurriculumControlType
@@ -77,6 +87,7 @@ import ru.nya.nyeios.ui.theme.nycRaised
 import ru.nya.nyeios.ui.theme.UiAnimatedVisibility
 import ru.nya.nyeios.ui.theme.UiPreferencesManager
 import ru.nya.nyeios.ui.theme.nycWell
+import java.time.LocalDate
 
 // Parallel NyC-modern performance (БРС) interface from mockup
 // nyeios_redesign.html (screen 5) and reference 5.png. Same state, same term
@@ -104,12 +115,19 @@ fun NycCurriculumScreen(
     onOpenLogin: () -> Unit,
     changes: CurriculumChanges = CurriculumChanges(),
     weeklyGains: Map<Triple<Int, String, String>, Double> = emptyMap(),
+    currentWeekSchedule: WeekSchedule? = null,
     modifier: Modifier = Modifier
 ) {
     // История баллов: полноэкранный NyC-диалог поверх вкладки БРС.
     var showHistory by rememberSaveable { mutableStateOf(false) }
     // 0 = семестр ещё не выбран (история по всем предметам).
     var historyTermNum by rememberSaveable { mutableIntStateOf(0) }
+
+    val context = LocalContext.current
+    val notesRepository = remember { CurriculumNotesRepository.getInstance(context) }
+    val notesMap by notesRepository.notesFlow.collectAsState()
+    var activeNoteTarget by remember { mutableStateOf<NycNoteTarget?>(null) }
+    var previewNoteTarget by remember { mutableStateOf<NycNoteTarget?>(null) }
 
     Box(
         modifier = modifier
@@ -250,6 +268,10 @@ fun NycCurriculumScreen(
                 } else {
                     val activeTerm = uiState.terms.firstOrNull { it.termNum == uiState.selectedTermNum }
                         ?: uiState.terms.first()
+                    val today = LocalDate.now()
+                    val upcomingBySubject = remember(activeTerm, uiState.terms, currentWeekSchedule, today) {
+                        UpcomingAssessmentMatcher.matchForTerm(activeTerm, uiState.terms, currentWeekSchedule)
+                    }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         NycTermsRow(
@@ -292,6 +314,11 @@ fun NycCurriculumScreen(
                                 verticalArrangement = Arrangement.spacedBy(UiPreferencesManager.listSpace(8.dp))
                             ) {
                                 itemsIndexed(activeTerm.subjects) { index, subject ->
+                                    val noteKey = notesRepository.keyFor(
+                                        activeTerm.termNum,
+                                        subject.subject,
+                                        subject.controlCategory
+                                    )
                                     NycSubjectCard(
                                         subject = subject,
                                         weeklyGain = weeklyGains[Triple(activeTerm.termNum, subject.subject, subject.controlType)],
@@ -299,6 +326,14 @@ fun NycCurriculumScreen(
                                             .forTerm(activeTerm.termNum)
                                             ?.forSubject(subject.subject, subject.controlType)
                                             .orEmpty(),
+                                        upcomingAssessment = upcomingBySubject[Pair(subject.subject, subject.controlType)],
+                                        hasNote = notesMap[noteKey]?.hasVisibleContent == true,
+                                        onNoteClick = {
+                                            activeNoteTarget = NycNoteTarget(activeTerm.termNum, activeTerm.termTitle, subject)
+                                        },
+                                        onNoteLongClick = {
+                                            previewNoteTarget = NycNoteTarget(activeTerm.termNum, activeTerm.termTitle, subject)
+                                        },
                                         modifier = Modifier.onboardingTarget(
                                             OnboardingTargetId.CURRICULUM_GRADES,
                                             enabled = index == 0
@@ -321,8 +356,46 @@ fun NycCurriculumScreen(
                 initialTermNum = historyTermNum.takeIf { it > 0 }
             )
         }
+
+        if (previewNoteTarget != null) {
+            val target = previewNoteTarget!!
+            CurriculumNotePreviewSheet(
+                termNum = target.termNum,
+                termTitle = target.termTitle,
+                subject = target.subject.subject,
+                controlType = target.subject.controlType,
+                termBadgeText = stringResource(R.string.semester_fmt, target.termNum),
+                onDismiss = { previewNoteTarget = null },
+                onEdit = {
+                    val toEdit = previewNoteTarget!!
+                    previewNoteTarget = null
+                    activeNoteTarget = toEdit
+                },
+                controlCategory = target.subject.controlCategory
+            )
+        }
+
+        if (activeNoteTarget != null) {
+            val target = activeNoteTarget!!
+            CurriculumNoteEditorScreen(
+                termNum = target.termNum,
+                termTitle = target.termTitle,
+                subject = target.subject.subject,
+                controlType = target.subject.controlType,
+                editorTitle = stringResource(R.string.curriculum_notes_editor_title),
+                termBadgeText = stringResource(R.string.semester_fmt, target.termNum),
+                onDismiss = { activeNoteTarget = null },
+                controlCategory = target.subject.controlCategory
+            )
+        }
     }
 }
+
+private data class NycNoteTarget(
+    val termNum: Int,
+    val termTitle: String,
+    val subject: CurriculumSubject
+)
 
 // ---------- Semester row with right fade ----------
 
@@ -531,9 +604,14 @@ private fun NycSubjectCard(
     subject: CurriculumSubject,
     scoreChanges: List<ScoreChange> = emptyList(),
     weeklyGain: Double? = null,
+    upcomingAssessment: UpcomingAssessment? = null,
+    hasNote: Boolean = false,
+    onNoteClick: () -> Unit = {},
+    onNoteLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
+    val isUpcoming = upcomingAssessment != null
 
     val ctrlColor = when (subject.controlCategory) {
         CurriculumControlType.EXAM -> NierRed
@@ -580,9 +658,16 @@ private fun NycSubjectCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .nycCard(14.dp)
+            .then(
+                if (isUpcoming) Modifier.nycCard(14.dp, edge = NierRed.copy(alpha = 0.75f))
+                else Modifier.nycCard(14.dp)
+            )
+            .background(
+                if (isUpcoming) NierRed.copy(alpha = 0.08f) else Color.Transparent,
+                RoundedCornerShape(14.dp)
+            )
             .clickable { isExpanded = !isExpanded }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -617,7 +702,7 @@ private fun NycSubjectCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
-                    color = nycText,
+                    color = if (isUpcoming) NierRed else nycText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -633,6 +718,17 @@ private fun NycSubjectCard(
                     )
                 }
             }
+
+            // Кнопка заметки к предмету: короткий тап — редактор, долгий — превью.
+            LessonNoteIconButton(
+                hasNote = hasNote,
+                accentColor = NycCyan,
+                onClick = onNoteClick,
+                onLongClick = onNoteLongClick,
+                contentDescription = stringResource(R.string.curriculum_notes_button_cd),
+                touchSize = 44.dp,
+                boxSize = 24.dp
+            )
 
             Column(horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -705,6 +801,27 @@ private fun NycSubjectCard(
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (upcomingAssessment != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(NierRed.copy(alpha = 0.13f), RoundedCornerShape(7.dp))
+                            .border(1.dp, NierRed.copy(alpha = 0.40f), RoundedCornerShape(7.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NycLed(color = NierRed, diameter = 6.dp)
+                        Text(
+                            text = localizedUpcomingAssessmentText(upcomingAssessment),
+                            fontFamily = NycSansFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = NierRed
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 NycDetailRow(label = stringResource(R.string.curriculum_detail_current_score), value = subject.currentScore.ifEmpty { "0" })
                 if (subject.currentRating.isNotBlank()) {
                     NycDetailRow(label = stringResource(R.string.curriculum_detail_current_rating), value = subject.currentRating)

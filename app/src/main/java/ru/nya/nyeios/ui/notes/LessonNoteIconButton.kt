@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ru.nya.nyeios.R
 import ru.nya.nyeios.ui.theme.NierBorderLight
@@ -38,9 +39,13 @@ fun LessonNoteIconButton(
     modifier: Modifier = Modifier,
     accentColor: Color = if (isNycModern) NycCyan else selectionAccent(),
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
+    contentDescription: String? = null,
+    touchSize: Dp = 48.dp,
+    boxSize: Dp = 26.dp
 ) {
     val isModern = isNycModern
+    val resolvedDescription = contentDescription ?: stringResource(R.string.notes_editor_title)
     val shape = if (isModern) RoundedCornerShape(7.dp) else RoundedCornerShape(0.dp)
 
     val bg = if (hasNote) {
@@ -63,7 +68,7 @@ fun LessonNoteIconButton(
 
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(touchSize)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -72,7 +77,7 @@ fun LessonNoteIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
+                .size(boxSize)
                 .background(bg, shape)
                 .border(1.dp, border, shape)
                 .clip(shape),
@@ -80,7 +85,7 @@ fun LessonNoteIconButton(
         ) {
             Icon(
                 imageVector = Icons.Default.EditNote,
-                contentDescription = stringResource(R.string.notes_editor_title),
+                contentDescription = resolvedDescription,
                 tint = iconTint,
                 modifier = Modifier.size(16.dp)
             )

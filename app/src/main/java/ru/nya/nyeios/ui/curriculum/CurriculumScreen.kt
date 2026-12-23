@@ -39,10 +39,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,16 +54,26 @@ import androidx.compose.ui.semantics.contentDescription
 import ru.nya.nyeios.R
 import ru.nya.nyeios.data.changes.CurriculumChanges
 import ru.nya.nyeios.data.changes.ScoreChange
+import ru.nya.nyeios.data.curriculum.UpcomingAssessment
+import ru.nya.nyeios.data.curriculum.UpcomingAssessmentMatcher
+import ru.nya.nyeios.data.model.WeekSchedule
+import ru.nya.nyeios.data.notes.CurriculumNotesRepository
 import ru.nya.nyeios.ui.common.localizeErrorMessage
+import ru.nya.nyeios.ui.common.localizedUpcomingAssessmentText
 import ru.nya.nyeios.ui.history.YoRhaScoreHistorySheet
+import ru.nya.nyeios.ui.notes.LessonNoteIconButton
+import ru.nya.nyeios.ui.notes.curriculum.CurriculumNoteEditorScreen
+import ru.nya.nyeios.ui.notes.curriculum.CurriculumNotePreviewSheet
 import ru.nya.nyeios.ui.onboarding.OnboardingTargetId
 import ru.nya.nyeios.ui.onboarding.onboardingTarget
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.nya.nyeios.ui.theme.selectionAccent
 import ru.nya.nyeios.data.model.CurriculumControlType
 import ru.nya.nyeios.data.model.CurriculumSubject
 import ru.nya.nyeios.data.model.CurriculumTerm
 import ru.nya.nyeios.data.model.CurriculumUiState
+import java.time.LocalDate
 import ru.nya.nyeios.ui.theme.LabAmber
 import ru.nya.nyeios.ui.theme.LabAmberBg
 import ru.nya.nyeios.ui.theme.LectureBlue
@@ -87,9 +99,16 @@ fun CurriculumScreen(
     onOpenLogin: () -> Unit,
     changes: CurriculumChanges = CurriculumChanges(),
     weeklyGains: Map<Triple<Int, String, String>, Double> = emptyMap(),
+    currentWeekSchedule: WeekSchedule? = null,
     modifier: Modifier = Modifier
 ) {
     var showHistory by rememberSaveable { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val notesRepository = remember { CurriculumNotesRepository.getInstance(context) }
+    val notesMap by notesRepository.notesFlow.collectAsState()
+    var activeNoteTarget by remember { mutableStateOf<YoRHaNoteTarget?>(null) }
+    var previewNoteTarget by remember { mutableStateOf<YoRHaNoteTarget?>(null) }
 
     // Активный семестр нужен и для шапки, и для полноэкранной истории, поэтому
     // вычисляем его на уровне экрана, а не внутри ветки Success.
@@ -271,6 +290,10 @@ fun CurriculumScreen(
                 } else {
                     val activeTerm = uiState.terms.firstOrNull { it.termNum == uiState.selectedTermNum }
                         ?: uiState.terms.first()
+                    val today = LocalDate.now()
+                    val upcomingBySubject = remember(activeTerm, uiState.terms, currentWeekSchedule, today) {
+                        UpcomingAssessmentMatcher.matchForTerm(activeTerm, uiState.terms, currentWeekSchedule)
+                    }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Semester selector tabs row
@@ -312,6 +335,11 @@ fun CurriculumScreen(
                                 verticalArrangement = Arrangement.spacedBy(UiPreferencesManager.listSpace(10.dp))
                             ) {
                                 itemsIndexed(activeTerm.subjects) { index, subject ->
+                                    val noteKey = notesRepository.keyFor(
+                                        activeTerm.termNum,
+                                        subject.subject,
+                                        subject.controlCategory
+                                    )
                                     CurriculumSubjectCard(
                                         subject = subject,
                                         termNum = activeTerm.termNum,
@@ -319,6 +347,14 @@ fun CurriculumScreen(
                                         scoreChanges = changes.forTerm(activeTerm.termNum)
                                             ?.forSubject(subject.subject, subject.controlType)
                                             .orEmpty(),
+                                        upcomingAssessment = upcomingBySubject[Pair(subject.subject, subject.controlType)],
+                                        hasNote = notesMap[noteKey]?.hasVisibleContent == true,
+                                        onNoteClick = {
+                                            activeNoteTarget = YoRHaNoteTarget(activeTerm.termNum, activeTerm.termTitle, subject)
+                                        },
+                                        onNoteLongClick = {
+                                            previewNoteTarget = YoRHaNoteTarget(activeTerm.termNum, activeTerm.termTitle, subject)
+                                        },
                                         modifier = Modifier.onboardingTarget(
                                             OnboardingTargetId.CURRICULUM_GRADES,
                                             enabled = index == 0
@@ -342,8 +378,46 @@ fun CurriculumScreen(
                 initialTermNum = activeTermNum
             )
         }
+
+        if (previewNoteTarget != null) {
+            val target = previewNoteTarget!!
+            CurriculumNotePreviewSheet(
+                termNum = target.termNum,
+                termTitle = target.termTitle,
+                subject = target.subject.subject,
+                controlType = target.subject.controlType,
+                termBadgeText = stringResource(R.string.semester_fmt, target.termNum),
+                onDismiss = { previewNoteTarget = null },
+                onEdit = {
+                    val toEdit = previewNoteTarget!!
+                    previewNoteTarget = null
+                    activeNoteTarget = toEdit
+                },
+                controlCategory = target.subject.controlCategory
+            )
+        }
+
+        if (activeNoteTarget != null) {
+            val target = activeNoteTarget!!
+            CurriculumNoteEditorScreen(
+                termNum = target.termNum,
+                termTitle = target.termTitle,
+                subject = target.subject.subject,
+                controlType = target.subject.controlType,
+                editorTitle = stringResource(R.string.curriculum_notes_editor_title),
+                termBadgeText = stringResource(R.string.semester_fmt, target.termNum),
+                onDismiss = { activeNoteTarget = null },
+                controlCategory = target.subject.controlCategory
+            )
+        }
     }
 }
+
+private data class YoRHaNoteTarget(
+    val termNum: Int,
+    val termTitle: String,
+    val subject: CurriculumSubject
+)
 
 @Composable
 fun CurriculumTermsBar(
@@ -538,9 +612,14 @@ fun CurriculumSubjectCard(
     scoreChanges: List<ScoreChange> = emptyList(),
     /** Средняя прибавка баллов в неделю по истории; null — данных мало, покажем прочерк. */
     weeklyGain: Double? = null,
+    upcomingAssessment: UpcomingAssessment? = null,
+    hasNote: Boolean = false,
+    onNoteClick: () -> Unit = {},
+    onNoteLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
+    val isUpcoming = upcomingAssessment != null
 
     val (ctrlColor, ctrlBg) = when (subject.controlCategory) {
         CurriculumControlType.EXAM -> Pair(ru.nya.nyeios.ui.theme.NierRed, ru.nya.nyeios.ui.theme.NierRed.copy(alpha = 0.15f))
@@ -556,7 +635,13 @@ fun CurriculumSubjectCard(
         modifier = modifier
             .fillMaxWidth()
             .background(ru.nya.nyeios.ui.theme.NierPanelAlt)
-            .border(1.dp, ru.nya.nyeios.ui.theme.NierBorderLight)
+            .background(
+                if (isUpcoming) ru.nya.nyeios.ui.theme.NierRed.copy(alpha = 0.09f) else Color.Transparent
+            )
+            .border(
+                width = if (isUpcoming) 1.5.dp else 1.dp,
+                color = if (isUpcoming) ru.nya.nyeios.ui.theme.NierRed else ru.nya.nyeios.ui.theme.NierBorderLight
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Header Row: Control type badge, Subject name, Score and Arrow
@@ -564,7 +649,7 @@ fun CurriculumSubjectCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { isExpanded = !isExpanded }
-                    .padding(8.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -589,8 +674,19 @@ fun CurriculumSubjectCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = ru.nya.nyeios.ui.theme.RajdhaniFamily,
-                    color = ru.nya.nyeios.ui.theme.NierDark,
+                    color = if (isUpcoming) ru.nya.nyeios.ui.theme.NierRed else ru.nya.nyeios.ui.theme.NierDark,
                     modifier = Modifier.weight(1f)
+                )
+
+                // Кнопка заметки к предмету: короткий тап — редактор, долгий — превью.
+                LessonNoteIconButton(
+                    hasNote = hasNote,
+                    accentColor = selectionAccent(),
+                    onClick = onNoteClick,
+                    onLongClick = onNoteLongClick,
+                    contentDescription = stringResource(R.string.curriculum_notes_button_cd),
+                    touchSize = 44.dp,
+                    boxSize = 24.dp
                 )
 
                 // Score / Grade display. Для зачёта/экзамена/диф. зачёта балл показывается
@@ -700,6 +796,24 @@ fun CurriculumSubjectCard(
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (upcomingAssessment != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(ru.nya.nyeios.ui.theme.NierRed.copy(alpha = 0.14f))
+                                .border(1.dp, ru.nya.nyeios.ui.theme.NierRed)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = localizedUpcomingAssessmentText(upcomingAssessment),
+                                fontFamily = ru.nya.nyeios.ui.theme.RajdhaniFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = ru.nya.nyeios.ui.theme.NierRed
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                     BrsDetailRow(label = stringResource(R.string.curriculum_detail_current_score), value = subject.currentScore.ifEmpty { "0" })
                     if (subject.currentRating.isNotBlank()) {
                         BrsDetailRow(label = stringResource(R.string.curriculum_detail_current_rating), value = subject.currentRating)
