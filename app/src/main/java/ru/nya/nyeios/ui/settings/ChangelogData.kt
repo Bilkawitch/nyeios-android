@@ -18,9 +18,34 @@ object ChangelogHistory {
     val releases: List<ChangelogVersion>
         get() = listOf(
             ChangelogVersion(
+                version = "0.5.2",
+                releaseDate = "27.12.2026",
+                isLatest = true,
+                sections = listOf(
+                    ChangelogSection(
+                        title = AppLocale.pick("ОБМЕН ПО QR", "QR EXCHANGE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Добавил экспериментальную функцию обмена расписанием и баллами между пользователями NyEIOS",
+                                "Added an experimental feature for exchanging schedules and scores between NyEIOS users"
+                            )
+                        )
+                    ),
+                    ChangelogSection(
+                        title = AppLocale.pick("РАСПИСАНИЕ", "SCHEDULE"),
+                        items = listOf(
+                            AppLocale.pick(
+                                "Добавил экспорт расписания в PDF по кнопке",
+                                "Added schedule export to PDF via a button"
+                            )
+                        )
+                    )
+                )
+            ),
+            ChangelogVersion(
                 version = "0.5.1",
                 releaseDate = "23.12.2026",
-                isLatest = true,
+                isLatest = false,
                 sections = listOf(
                     ChangelogSection(
                         title = AppLocale.pick("МОНИТОРИНГ ЭИОС", "EIOS MONITORING"),

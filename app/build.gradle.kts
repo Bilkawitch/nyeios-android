@@ -12,8 +12,8 @@ android {
         applicationId = "ru.nya.nyeios"
         minSdk = 26
         targetSdk = 34
-        versionCode = 43
-        versionName = "0.5.1"
+        versionCode = 44
+        versionName = "0.5.2"
 
         // Base URL of the NyEIOS QR-share blind-drop backend (VPS). Override per build:
         // ./gradlew ... -Pnyeios.shareBaseUrl=https://share.example.org
