@@ -19,4 +19,6 @@
 -keepclassmembers class ru.nya.nyeios.data.update.** { *; }
 -keepclassmembers class ru.nya.nyeios.data.repository.** { *; }
 -keepclassmembers class ru.nya.nyeios.data.autoupdate.** { *; }
+-keepclassmembers class ru.nya.nyeios.data.share.** { *; }
+-keepclassmembers class ru.nya.nyeios.data.export.** { *; }
 -keepclassmembers enum * { *; }
