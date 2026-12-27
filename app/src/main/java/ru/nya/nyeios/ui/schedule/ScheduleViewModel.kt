@@ -19,7 +19,12 @@ import ru.nya.nyeios.data.model.ScheduleUiState
 import ru.nya.nyeios.data.model.WeekSchedule
 import ru.nya.nyeios.data.repository.EiosRepository
 import ru.nya.nyeios.data.repository.PublicScheduleFlowRepository
+import ru.nya.nyeios.data.share.ImportedScheduleSelector
+import ru.nya.nyeios.data.share.ImportedScheduleStore
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class ScheduleViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -27,6 +32,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     private val flowRepository = PublicScheduleFlowRepository.getInstance(application.applicationContext)
     private val changesRepository = ChangesRepository.getInstance(application.applicationContext)
     private val historyRepository = ScoreHistoryRepository.getInstance(application.applicationContext)
+    private val importedStore = ImportedScheduleStore.getInstance(application.applicationContext)
 
     private val _uiState = MutableStateFlow<ScheduleUiState>(ScheduleUiState.Loading)
     val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
@@ -60,6 +66,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
     private var scheduleJob: kotlinx.coroutines.Job? = null
     private var wasLoggedIn: Boolean = repository.authSession.value.isLoggedIn
+    private var showingImportedSchedule: Boolean = false
 
     init {
         if (repository.authSession.value.isLoggedIn) {
@@ -106,6 +113,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 
             val result = repository.getSchedule(offset, forceNetwork)
             result.onSuccess { schedule ->
+                showingImportedSchedule = false
                 if (offset == 0) {
                     _currentWeekSchedule.value = schedule
                     val todayIndex = schedule.days.indexOfFirst { it.isToday }
@@ -125,6 +133,15 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                     forceRefresh = forceNetwork
                 )
             }.onFailure { error ->
+                // Если собственного расписания нет (или показан импортированный снимок),
+                // а портал недоступен — остаёмся на импортированном расписании.
+                val fallback = if (currentSchedule == null || showingImportedSchedule) {
+                    withContext(Dispatchers.IO) { loadImportedWeekForDisplay() }
+                } else null
+                if (fallback != null) {
+                    applyImportedWeek(fallback)
+                    return@launch
+                }
                 val cachedSchedule = currentSchedule
                 _uiState.value = ScheduleUiState.Error(
                     message = error.localizedMessage ?: "Не удалось загрузить расписание",
@@ -135,6 +152,53 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    /**
+     * Вызывается после импорта расписания через «Обмен по QR»: либо применить кэш
+     * (useSnapshot = false), либо показать сохранённый гостевой снимок (true).
+     */
+    fun onScheduleImported(useSnapshot: Boolean) {
+        if (!useSnapshot) {
+            loadSchedule(0, forceNetwork = false)
+            return
+        }
+        scheduleJob?.cancel()
+        _weekOffset.value = 0
+        scheduleJob = viewModelScope.launch {
+            val week = withContext(Dispatchers.IO) { loadImportedWeekForDisplay() }
+            if (week != null) {
+                applyImportedWeek(week)
+            } else {
+                viewModelScope.launch { loadSchedule(0, forceNetwork = false) }
+            }
+        }
+    }
+
+    private fun loadImportedWeekForDisplay(): WeekSchedule? {
+        val snapshot = importedStore.list().firstOrNull() ?: return null
+        val (startDate, endDate) = repository.getWeekDates(0)
+        val zone = runCatching { ZoneId.of("Europe/Moscow") }.getOrDefault(ZoneId.systemDefault())
+        val todayDayMonth = LocalDate.now(zone)
+            .format(DateTimeFormatter.ofPattern("dd.MM", Locale.getDefault()))
+        return ImportedScheduleSelector.toDisplayWeek(
+            payload = snapshot.payload,
+            currentStartDate = startDate,
+            currentEndDate = endDate,
+            todayDayMonth = todayDayMonth
+        )
+    }
+
+    private fun applyImportedWeek(week: WeekSchedule) {
+        showingImportedSchedule = true
+        _weekOffset.value = 0
+        _currentWeekSchedule.value = week
+        val todayIndex = week.days.indexOfFirst { it.isToday }
+        if (todayIndex >= 0) {
+            _selectedDayIndex.value = todayIndex
+        }
+        _uiState.value = ScheduleUiState.Success(week, isRefreshing = false)
+        historyRepository.rememberGroup(week.group)
     }
 
     /**

@@ -15,6 +15,14 @@ android {
         versionCode = 43
         versionName = "0.5.1"
 
+        // Base URL of the NyEIOS QR-share blind-drop backend (VPS). Override per build:
+        // ./gradlew ... -Pnyeios.shareBaseUrl=https://share.example.org
+        val shareBaseUrl = (project.findProperty("nyeios.shareBaseUrl") as String?)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "https://gwestell.mooo.com"
+        buildConfigField("String", "SHARE_BASE_URL", "\"${shareBaseUrl.replace("\"", "\\\"")}\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -81,10 +89,19 @@ dependencies {
     // Background periodic auto-update (WorkManager)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
+    // QR share: QR generation/decoding only (no Google Play Services / ML Kit)
+    implementation("com.google.zxing:core:3.5.4")
+    val cameraXVersion = "1.3.4"
+    implementation("androidx.camera:camera-core:$cameraXVersion")
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {

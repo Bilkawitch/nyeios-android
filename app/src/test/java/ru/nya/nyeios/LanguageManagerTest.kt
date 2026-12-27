@@ -20,10 +20,11 @@ class LanguageManagerTest {
 
     @Test
     fun testSettingsRoutes() {
-        assertEquals(3, SettingsRoute.entries.size)
+        assertEquals(4, SettingsRoute.entries.size)
         assertEquals(SettingsRoute.MAIN, SettingsRoute.entries[0])
         assertEquals(SettingsRoute.VERSION, SettingsRoute.entries[1])
-        assertEquals(SettingsRoute.TEACHER_SEARCH, SettingsRoute.entries[2])
+        assertEquals(SettingsRoute.SHARE, SettingsRoute.entries[2])
+        assertEquals(SettingsRoute.TEACHER_SEARCH, SettingsRoute.entries[3])
     }
 
     @Test

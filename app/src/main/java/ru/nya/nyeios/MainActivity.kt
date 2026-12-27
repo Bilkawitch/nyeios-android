@@ -229,12 +229,18 @@ class MainActivity : ComponentActivity() {
 
                     val currentAppVersion = remember(context) { AppVersionProvider.getVersionName(context) }
 
-                    var currentTab by rememberSaveable { mutableIntStateOf(0) }
+                    val debugOpenShare = BuildConfig.DEBUG &&
+                        intent?.getBooleanExtra("nyeios_debug_open_share", false) == true
+                    var currentTab by rememberSaveable { mutableIntStateOf(if (debugOpenShare) 3 else 0) }
 
                     // Шторка настроек поверх текущего таба: таб 3 больше не открывается
                     // напрямую тапом по кнопке — вместо этого выезжает меню пунктов.
                     var settingsMenuOpen by rememberSaveable { mutableStateOf(false) }
-                    var settingsRouteName by rememberSaveable { mutableStateOf<String?>(null) }
+                    var settingsRouteName by rememberSaveable {
+                        mutableStateOf<String?>(
+                            if (debugOpenShare) SettingsRoute.SHARE.name else null
+                        )
+                    }
                     var tabBeforeSettings by rememberSaveable { mutableIntStateOf(0) }
                     val settingsRoute = settingsRouteName?.let {
                         runCatching { SettingsRoute.valueOf(it) }.getOrNull()
@@ -1157,6 +1163,9 @@ class MainActivity : ComponentActivity() {
                                                     settingsRouteName = null
                                                     restoreTabBeforeSettings()
                                                     settingsMenuOpen = true
+                                                },
+                                                onScheduleImported = { useSnapshot ->
+                                                    scheduleViewModel.onScheduleImported(useSnapshot)
                                                 }
                                             )
                                         } else {
@@ -1172,6 +1181,9 @@ class MainActivity : ComponentActivity() {
                                                     settingsRouteName = null
                                                     restoreTabBeforeSettings()
                                                     settingsMenuOpen = true
+                                                },
+                                                onScheduleImported = { useSnapshot ->
+                                                    scheduleViewModel.onScheduleImported(useSnapshot)
                                                 }
                                             )
                                         }
@@ -1238,11 +1250,16 @@ class MainActivity : ComponentActivity() {
                                         settingsRouteName = route.name
                                         settingsMenuOpen = false
                                         currentTab = 3
-                                    }
+                                    },
+                                    currentSchedule = currentWeekSchedule
+                                        ?: (scheduleUiState as? ScheduleUiState.Success)?.schedule
                                 )
                             }
                             // Назад из экрана назначения настроек — обратно в шторку-меню.
-                            androidx.activity.compose.BackHandler(enabled = settingsRoute != null) {
+                            // Маршрут SHARE обрабатывает Back сам (внутренние стадии сценария).
+                            androidx.activity.compose.BackHandler(
+                                enabled = settingsRoute != null && settingsRoute != SettingsRoute.SHARE
+                            ) {
                                 settingsRouteName = null
                                 restoreTabBeforeSettings()
                                 settingsMenuOpen = true
@@ -1405,6 +1422,41 @@ class MainActivity : ComponentActivity() {
                     applicationContext
                 )
                 android.util.Log.i("NyEIOS-History", "debug seed hook added=$added")
+            }
+        }
+        if (intent?.getBooleanExtra("nyeios_debug_export_schedule_pdf", false) == true) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val eios = ru.nya.nyeios.data.repository.EiosRepository.getInstance(applicationContext)
+                val importedStore = ru.nya.nyeios.data.share.ImportedScheduleStore.getInstance(applicationContext)
+                val schedule = eios.getCachedSchedule(0)
+                    ?: importedStore.list().firstOrNull()?.let { snapshot ->
+                        val (start, end) = eios.getWeekDates(0)
+                        val zone = runCatching { java.time.ZoneId.of("Europe/Moscow") }
+                            .getOrDefault(java.time.ZoneId.systemDefault())
+                        val today = java.time.LocalDate.now(zone).format(
+                            java.time.format.DateTimeFormatter.ofPattern(
+                                "dd.MM",
+                                java.util.Locale.getDefault()
+                            )
+                        )
+                        ru.nya.nyeios.data.share.ImportedScheduleSelector.toDisplayWeek(
+                            snapshot.payload, start, end, today
+                        )
+                    }
+                if (schedule == null) {
+                    android.util.Log.i("NyEIOS-Pdf", "debug export: no schedule")
+                    return@launch
+                }
+                val result = runCatching {
+                    val bytes = ru.nya.nyeios.data.export.SchedulePdfRenderer.render(schedule)
+                    val file = java.io.File(filesDir, "debug_schedule.pdf")
+                    file.writeBytes(bytes)
+                    "${file.absolutePath} ${bytes.size}"
+                }
+                android.util.Log.i(
+                    "NyEIOS-Pdf",
+                    "debug export: ${result.getOrNull() ?: result.exceptionOrNull()}"
+                )
             }
         }
         if (intent?.getBooleanExtra("nyeios_debug_autoupdate", false) != true) return

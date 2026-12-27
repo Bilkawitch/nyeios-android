@@ -7,5 +7,6 @@ package ru.nya.nyeios.ui.settings
 enum class SettingsRoute {
     MAIN,
     VERSION,
+    SHARE,
     TEACHER_SEARCH
 }

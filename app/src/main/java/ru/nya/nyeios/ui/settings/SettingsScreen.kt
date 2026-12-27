@@ -107,7 +107,8 @@ fun SettingsScreen(
     onReplayOnboarding: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     route: SettingsRoute? = null,
-    onBackToMenu: () -> Unit = {}
+    onBackToMenu: () -> Unit = {},
+    onScheduleImported: (useSnapshot: Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -146,6 +147,13 @@ fun SettingsScreen(
                             }
                         )
                     }
+                    SettingsRoute.SHARE -> {
+                        ru.nya.nyeios.ui.share.ShareQrScreen(
+                            modern = false,
+                            onBackToMenu = onBackToMenu,
+                            onScheduleImported = onScheduleImported
+                        )
+                    }
                     SettingsRoute.TEACHER_SEARCH -> {
                         ru.nya.nyeios.ui.teachersearch.TeacherSearchScreen(onBack = onBackToMenu)
                     }
@@ -159,6 +167,7 @@ private fun LegacySettingsDestinationHeader(route: SettingsRoute, onBack: () -> 
     val titleRes = when (route) {
         SettingsRoute.MAIN -> R.string.settings_menu_main
         SettingsRoute.VERSION -> R.string.settings_menu_version
+        SettingsRoute.SHARE -> R.string.share_title
         SettingsRoute.TEACHER_SEARCH -> R.string.teacher_search_title
     }
     Row(

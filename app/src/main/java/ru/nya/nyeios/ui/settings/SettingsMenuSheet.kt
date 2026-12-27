@@ -34,12 +34,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,7 +65,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.nya.nyeios.R
+import ru.nya.nyeios.data.model.WeekSchedule
 import ru.nya.nyeios.data.update.AppVersionProvider
+import ru.nya.nyeios.ui.export.SchedulePdfExportResult
+import ru.nya.nyeios.ui.export.isFailure
+import ru.nya.nyeios.ui.export.rememberSchedulePdfExport
+import ru.nya.nyeios.ui.export.schedulePdfExportResultText
 import ru.nya.nyeios.ui.history.TransferResult
 import ru.nya.nyeios.ui.history.isFailure
 import ru.nya.nyeios.ui.history.rememberScoreHistoryTransfer
@@ -91,6 +98,8 @@ private enum class SettingsMenuAction(val labelRes: Int, val icon: ImageVector) 
     LANGUAGE(R.string.settings_menu_language, Icons.Filled.Language),
     VERSION(R.string.settings_menu_version, Icons.Filled.Description),
     SCORE_HISTORY(R.string.settings_menu_score_history, Icons.Filled.History),
+    SCHEDULE_EXPORT(R.string.settings_menu_schedule_export, Icons.Filled.PictureAsPdf),
+    SHARE(R.string.settings_menu_share, Icons.Filled.QrCode2),
     TEACHER_SEARCH(R.string.teacher_search_title, Icons.Filled.PersonSearch)
 }
 
@@ -103,6 +112,7 @@ private enum class SettingsMenuAction(val labelRes: Int, val icon: ImageVector) 
 fun SettingsMenuSheet(
     onDismiss: () -> Unit,
     onOpenRoute: (SettingsRoute) -> Unit,
+    currentSchedule: WeekSchedule? = null,
     modifier: Modifier = Modifier
 ) {
     // Не saveable: повторное открытие шторки должно начинать без открытой панели.
@@ -116,6 +126,8 @@ fun SettingsMenuSheet(
             SettingsMenuAction.MAIN -> onOpenRoute(SettingsRoute.MAIN)
             SettingsMenuAction.VERSION -> onOpenRoute(SettingsRoute.VERSION)
             SettingsMenuAction.SCORE_HISTORY -> panel = "SCORE"
+            SettingsMenuAction.SCHEDULE_EXPORT -> panel = "SCHEDULE"
+            SettingsMenuAction.SHARE -> onOpenRoute(SettingsRoute.SHARE)
             SettingsMenuAction.TEACHER_SEARCH -> onOpenRoute(SettingsRoute.TEACHER_SEARCH)
             SettingsMenuAction.THEME -> panel = "THEME"
             SettingsMenuAction.LANGUAGE -> panel = "LANGUAGE"
@@ -161,23 +173,27 @@ fun SettingsMenuSheet(
                 val index = when (kind) {
                     "THEME" -> 1
                     "LANGUAGE" -> 2
+                    "SCHEDULE" -> 5
                     else -> 4
                 }
                 val itemHeight = if (isNycModern) 62.dp else 56.dp
-                val menuHeight = 52.dp + itemHeight * 6
+                val menuHeight = 52.dp + itemHeight * SettingsMenuAction.entries.size
                 val menuTop = (maxHeight - menuHeight).coerceAtLeast(0.dp)
-                val topPad = if (kind == "SCORE") {
-                    // Панель истории выше пункта меню, чтобы обе кнопки были над нижним баром.
-                    (menuTop + 40.dp + itemHeight * index + itemHeight - 190.dp).coerceAtLeast(8.dp)
-                } else {
-                    (menuTop + 40.dp + itemHeight * index - 20.dp).coerceAtLeast(8.dp)
+                val topPad = when (kind) {
+                    "SCORE" -> (menuTop + 40.dp + itemHeight * index + itemHeight - 190.dp).coerceAtLeast(8.dp)
+                    "SCHEDULE" -> (menuTop + 40.dp + itemHeight * index + itemHeight - 180.dp).coerceAtLeast(8.dp)
+                    else -> (menuTop + 40.dp + itemHeight * index - 20.dp).coerceAtLeast(8.dp)
                 }
                 Box(
                     modifier = Modifier
                         .padding(start = 8.dp, top = topPad)
                         .heightIn(max = (maxHeight - topPad - 8.dp).coerceAtLeast(120.dp))
                 ) {
-                    SettingsOptionPanel(kind = kind, onClose = { panel = null })
+                    SettingsOptionPanel(
+                        kind = kind,
+                        currentSchedule = currentSchedule,
+                        onClose = { panel = null }
+                    )
                 }
             }
         }
@@ -256,7 +272,8 @@ private fun NycSettingsMenuPanel(
                 SettingsMenuAction.entries.forEachIndexed { index, action ->
                     val isPanelItem = (action == SettingsMenuAction.THEME && panel == "THEME") ||
                         (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE") ||
-                        (action == SettingsMenuAction.SCORE_HISTORY && panel == "SCORE")
+                        (action == SettingsMenuAction.SCORE_HISTORY && panel == "SCORE") ||
+                        (action == SettingsMenuAction.SCHEDULE_EXPORT && panel == "SCHEDULE")
                     Box {
                         if (isPanelItem) {
                             Box(
@@ -360,7 +377,8 @@ private fun LegacySettingsMenuPanel(
                 SettingsMenuAction.entries.forEach { action ->
                     val isPanelItem = (action == SettingsMenuAction.THEME && panel == "THEME") ||
                         (action == SettingsMenuAction.LANGUAGE && panel == "LANGUAGE") ||
-                        (action == SettingsMenuAction.SCORE_HISTORY && panel == "SCORE")
+                        (action == SettingsMenuAction.SCORE_HISTORY && panel == "SCORE") ||
+                        (action == SettingsMenuAction.SCHEDULE_EXPORT && panel == "SCHEDULE")
                     Box {
                         if (isPanelItem) {
                             Box(
@@ -428,16 +446,23 @@ private fun LegacySettingsMenuPanel(
 }
 
 @Composable
-private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
+private fun SettingsOptionPanel(
+    kind: String,
+    currentSchedule: WeekSchedule?,
+    onClose: () -> Unit
+) {
     val context = LocalContext.current
     val modern = isNycModern
     val title = when (kind) {
         "THEME" -> stringResource(R.string.settings_menu_panel_theme)
         "SCORE" -> stringResource(R.string.settings_menu_score_history)
+        "SCHEDULE" -> stringResource(R.string.settings_menu_schedule_export)
         else -> stringResource(R.string.settings_menu_panel_language)
     }
     var historyStatus by remember { mutableStateOf<TransferResult?>(null) }
     val historyTransfer = rememberScoreHistoryTransfer { historyStatus = it }
+    var schedulePdfStatus by remember { mutableStateOf<SchedulePdfExportResult?>(null) }
+    val schedulePdfExport = rememberSchedulePdfExport(currentSchedule) { schedulePdfStatus = it }
     val shape = if (modern) RoundedCornerShape(16.dp) else appRectShape()
 
     Column(
@@ -492,6 +517,32 @@ private fun SettingsOptionPanel(kind: String, onClose: () -> Unit) {
             val statusResult = historyStatus
             if (statusResult != null) {
                 val statusText = transferResultText(statusResult)
+                if (statusText != null) {
+                    Text(
+                        text = statusText,
+                        color = if (statusResult.isFailure) Color(0xFFF26D6D) else if (modern) NycCyan else NierBlue,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        } else if (kind == "SCHEDULE") {
+            Text(
+                text = stringResource(R.string.settings_schedule_export_desc),
+                color = if (modern) Color(0xFF8794A7) else NierDark.copy(alpha = 0.7f),
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp
+            )
+            ScoreActionRow(
+                icon = Icons.Filled.PictureAsPdf,
+                label = stringResource(R.string.settings_schedule_export_action),
+                enabled = !schedulePdfExport.isBusy,
+                modern = modern,
+                onClick = schedulePdfExport.export
+            )
+            val statusResult = schedulePdfStatus
+            if (statusResult != null) {
+                val statusText = schedulePdfExportResultText(statusResult)
                 if (statusText != null) {
                     Text(
                         text = statusText,

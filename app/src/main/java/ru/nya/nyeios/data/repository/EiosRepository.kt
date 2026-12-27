@@ -1173,6 +1173,20 @@ class EiosRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Сохраняет импортированную неделю расписания в кэш (для совпадающей группы и
+     * актуальных дат). Имена файлов строятся только из валидных dd.MM.yyyy-дат —
+     * данные приходят из внешнего источника, path traversal недопустим.
+     */
+    fun saveSharedScheduleWeek(week: WeekSchedule): Boolean {
+        val dateRegex = Regex("^\\d{2}\\.\\d{2}\\.\\d{4}$")
+        if (!dateRegex.matches(week.startDate) || !dateRegex.matches(week.endDate)) return false
+        val cacheFile = File(context.cacheDir, "schedule_${week.startDate}_${week.endDate}.json")
+        return runCatching {
+            cacheFile.writeText(gson.toJson(week.copy(offsetWeeks = 0, isCached = false)))
+        }.isSuccess
+    }
+
     fun getCachedCurriculum(): List<CurriculumTerm>? {
         val cacheFile = File(context.cacheDir, "curriculum_cache.json")
         val listType = object : TypeToken<List<CurriculumTerm>>() {}.type
